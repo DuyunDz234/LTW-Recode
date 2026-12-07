@@ -28,6 +28,29 @@ int ltwperf_convert_ubyte(const uint8_t* in, uint32_t unpack_row_length, uint32_
                           uint32_t width_out, uint8_t* out, const uint8_t swizzle[4],
                           uint32_t in_channels, uint32_t alignment);
 
+#define LTWPERF_BOTTLENECK_UNKNOWN 0
+#define LTWPERF_BOTTLENECK_SHADER_COMPILE 1
+#define LTWPERF_BOTTLENECK_MEMORY_BOUND 2
+#define LTWPERF_BOTTLENECK_GPU_BOUND 3
+#define LTWPERF_BOTTLENECK_CPU_BOUND 4
+#define LTWPERF_BOTTLENECK_MIXED 5
+
+typedef struct {
+    double avg_fps;
+    double fps_p1;
+    double fps_p01;
+    double jitter_pct;
+    double spike_pct;
+    double stability;
+    uint32_t median_us;
+    uint32_t max_us;
+    uint32_t frames;
+} ltwperf_frame_stats_t;
+
+int ltwperf_frame_stats(const uint32_t* frames, uint32_t n, ltwperf_frame_stats_t* out);
+int ltwperf_bottleneck(uint64_t shader_compiles, uint64_t shader_compile_us,
+                       uint64_t upload_bytes, uint64_t gpu_us_total, uint64_t wall_ms);
+
 #ifdef __cplusplus
 }
 #endif

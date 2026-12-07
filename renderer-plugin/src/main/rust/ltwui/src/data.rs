@@ -87,19 +87,18 @@ pub fn telemetry_candidates() -> Vec<PathBuf> {
 
 fn newest_session_file(dir: &Path) -> Option<PathBuf> {
     let entries = fs::read_dir(dir).ok()?;
-    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    let mut best: Option<(String, PathBuf)> = None;
     for e in entries.flatten() {
         let path = e.path();
-        if !path.is_file() {
-            continue;
-        }
-        let name = path.file_name()?.to_string_lossy().to_string();
+        let name = match path.file_name() {
+            Some(n) => n.to_string_lossy().to_string(),
+            None => continue,
+        };
         if !name.starts_with("telemetry-") || !name.ends_with(".json") {
             continue;
         }
-        let modified = e.metadata().and_then(|m| m.modified()).ok()?;
-        if best.as_ref().map_or(true, |(t, _)| modified > *t) {
-            best = Some((modified, path));
+        if best.as_ref().map_or(true, |(n, _)| name > *n) {
+            best = Some((name, path));
         }
     }
     best.map(|(_, p)| p)

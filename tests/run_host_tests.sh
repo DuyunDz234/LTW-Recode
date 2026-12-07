@@ -9,11 +9,11 @@ $cc -Wall -Wextra -o /tmp/ltw_test_string_concat tests/test_string_concat.c \
 /tmp/ltw_test_string_concat
 
 $cc -Wall -Wextra -o /tmp/ltw_test_telemetry_core tests/test_telemetry_core.c \
-    $TW/telemetry.c -I$TW -lm
+    $TW/telemetry.c $TW/ltwperf_fallback.c -I$TW -lm
 /tmp/ltw_test_telemetry_core
 
 $cc -Wall -Wextra -o /tmp/ltw_test_telemetry_writer tests/test_telemetry_writer.c \
-    $TW/telemetry.c $TW/telemetry_writer.c $TW/config.c $TW/ltwlog.c $TW/env.c \
+    $TW/telemetry.c $TW/telemetry_writer.c $TW/ltwperf_fallback.c $TW/config.c $TW/ltwlog.c $TW/env.c \
     -Itests/stub -I$TW -lm -pthread
 /tmp/ltw_test_telemetry_writer
 
@@ -22,7 +22,7 @@ $cc -Wall -Wextra -o /tmp/ltw_test_config tests/test_config.c \
 /tmp/ltw_test_config
 
 $cc -Wall -Wextra -o /tmp/ltw_test_ltwperf tests/test_ltwperf.c \
-    $TW/ltwperf_fallback.c -I$TW
+    $TW/ltwperf_fallback.c -I$TW -lm
 /tmp/ltw_test_ltwperf
 
 if command -v cargo >/dev/null 2>&1; then

@@ -6,6 +6,14 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
+/// Bottleneck classifier codes returned by ltwperf_bottleneck.
+pub const LTWPERF_BOTTLENECK_UNKNOWN: i32 = 0;
+pub const LTWPERF_BOTTLENECK_SHADER_COMPILE: i32 = 1;
+pub const LTWPERF_BOTTLENECK_MEMORY_BOUND: i32 = 2;
+pub const LTWPERF_BOTTLENECK_GPU_BOUND: i32 = 3;
+pub const LTWPERF_BOTTLENECK_CPU_BOUND: i32 = 4;
+pub const LTWPERF_BOTTLENECK_MIXED: i32 = 5;
+
 const SHADER_CACHE_MAX_ENTRIES: usize = 4096;
 
 struct ShaderCache {
@@ -76,6 +84,101 @@ pub extern "C" fn ltwperf_shader_cache_put(key: u64, value: *const std::os::raw:
     let leaked: &'static [u8] = Box::leak(owned.into_boxed_slice());
     let mut cache = cache;
     cache.map.insert(key, leaked);
+}
+
+/// Frame-time statistics computed from a ring of frame durations in
+/// microseconds. Layout matches ltwperf_frame_stats_t in ltwperf.h.
+#[repr(C)]
+pub struct LtwperfFrameStats {
+    pub avg_fps: f64,
+    pub fps_p1: f64,
+    pub fps_p01: f64,
+    pub jitter_pct: f64,
+    pub spike_pct: f64,
+    pub stability: f64,
+    pub median_us: u32,
+    pub max_us: u32,
+    pub frames: u32,
+}
+
+/// Computes summary statistics over `n` frame durations (microseconds).
+/// Returns 1 on success, 0 when the input is unusable.
+#[no_mangle]
+pub extern "C" fn ltwperf_frame_stats(frames: *const u32, n: u32, out: *mut LtwperfFrameStats) -> i32 {
+    if frames.is_null() || out.is_null() || n == 0 {
+        return 0;
+    }
+    let n = n as usize;
+    let mut sorted = unsafe { std::slice::from_raw_parts(frames, n) }.to_vec();
+    sorted.sort_unstable();
+
+    let sum: f64 = sorted.iter().map(|&v| v as f64).sum();
+    let mean = sum / n as f64;
+    let var = sorted
+        .iter()
+        .map(|&v| {
+            let d = v as f64 - mean;
+            d * d
+        })
+        .sum::<f64>()
+        / n as f64;
+    let std = var.sqrt();
+    let mut jitter = if mean > 0.0 { std / mean * 100.0 } else { 0.0 };
+    if jitter > 100.0 {
+        jitter = 100.0;
+    }
+
+    let median = sorted[n / 2];
+    let spikes = sorted.iter().filter(|&&v| v > 2 * median).count();
+    let spike_pct = spikes as f64 / n as f64 * 100.0;
+
+    let last = n - 1;
+    let idx_p99 = ((0.99 * last as f64) as usize).min(last);
+    let idx_p999 = ((0.999 * last as f64) as usize).min(last);
+
+    let stability = (100.0 - jitter - spike_pct).max(0.0);
+
+    let result = LtwperfFrameStats {
+        avg_fps: if mean > 0.0 { 1_000_000.0 / mean } else { 0.0 },
+        fps_p1: if sorted[idx_p99] > 0 { 1_000_000.0 / sorted[idx_p99] as f64 } else { 0.0 },
+        fps_p01: if sorted[idx_p999] > 0 { 1_000_000.0 / sorted[idx_p999] as f64 } else { 0.0 },
+        jitter_pct: jitter,
+        spike_pct,
+        stability,
+        median_us: median,
+        max_us: sorted[last],
+        frames: n as u32,
+    };
+    unsafe { *out = result };
+    1
+}
+
+/// Classifies the current interval's bottleneck from telemetry deltas.
+#[no_mangle]
+pub extern "C" fn ltwperf_bottleneck(
+    shader_compiles: u64,
+    shader_compile_us: u64,
+    upload_bytes: u64,
+    gpu_us_total: u64,
+    wall_ms: u64,
+) -> i32 {
+    if shader_compiles > 0 && shader_compile_us >= 20_000 {
+        return LTWPERF_BOTTLENECK_SHADER_COMPILE;
+    }
+    if upload_bytes >= 8_000_000 {
+        return LTWPERF_BOTTLENECK_MEMORY_BOUND;
+    }
+    if gpu_us_total > 0 && wall_ms > 0 {
+        let wall_us = wall_ms * 1000;
+        if gpu_us_total * 100 >= 70 * wall_us {
+            return LTWPERF_BOTTLENECK_GPU_BOUND;
+        }
+        if gpu_us_total * 100 <= 30 * wall_us {
+            return LTWPERF_BOTTLENECK_CPU_BOUND;
+        }
+        return LTWPERF_BOTTLENECK_MIXED;
+    }
+    LTWPERF_BOTTLENECK_UNKNOWN
 }
 
 #[repr(C)]
@@ -235,6 +338,90 @@ mod tests {
         );
         assert_eq!(rc, 1);
         assert_eq!(output, [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]);
+    }
+
+    #[test]
+    fn frame_stats_uniform_is_perfectly_stable() {
+        let frames = [16667u32; 64];
+        let mut out = LtwperfFrameStats {
+            avg_fps: 0.0,
+            fps_p1: 0.0,
+            fps_p01: 0.0,
+            jitter_pct: 0.0,
+            spike_pct: 0.0,
+            stability: 0.0,
+            median_us: 0,
+            max_us: 0,
+            frames: 0,
+        };
+        assert_eq!(ltwperf_frame_stats(frames.as_ptr(), 64, &mut out), 1);
+        assert_eq!(out.jitter_pct, 0.0);
+        assert_eq!(out.spike_pct, 0.0);
+        assert_eq!(out.stability, 100.0);
+        assert_eq!(out.median_us, 16667);
+        assert_eq!(out.max_us, 16667);
+        assert_eq!(out.frames, 64);
+        assert!((out.avg_fps - 1_000_000.0 / 16667.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn frame_stats_spikes_and_percentiles() {
+        let mut frames = vec![16667u32; 2000];
+        frames[1997] = 50_000;
+        frames[1998] = 100_000;
+        frames[1999] = 200_000;
+        let mut out = LtwperfFrameStats {
+            avg_fps: 0.0,
+            fps_p1: 0.0,
+            fps_p01: 0.0,
+            jitter_pct: 0.0,
+            spike_pct: 0.0,
+            stability: 0.0,
+            median_us: 0,
+            max_us: 0,
+            frames: 0,
+        };
+        assert_eq!(ltwperf_frame_stats(frames.as_ptr(), 2000, &mut out), 1);
+        assert_eq!(out.median_us, 16667);
+        assert_eq!(out.max_us, 200_000);
+        assert_eq!(out.spike_pct, 0.15);
+        assert!(out.fps_p01 < out.fps_p1);
+        assert_eq!(out.fps_p01, 20.0);
+        assert!(out.stability < 100.0);
+    }
+
+    #[test]
+    fn frame_stats_rejects_bad_input() {
+        let mut out = LtwperfFrameStats {
+            avg_fps: 0.0,
+            fps_p1: 0.0,
+            fps_p01: 0.0,
+            jitter_pct: 0.0,
+            spike_pct: 0.0,
+            stability: 0.0,
+            median_us: 0,
+            max_us: 0,
+            frames: 0,
+        };
+        assert_eq!(ltwperf_frame_stats(std::ptr::null(), 10, &mut out), 0);
+        let frames = [1u32; 4];
+        assert_eq!(ltwperf_frame_stats(frames.as_ptr(), 0, &mut out), 0);
+        assert_eq!(ltwperf_frame_stats(frames.as_ptr(), 4, std::ptr::null_mut()), 0);
+    }
+
+    #[test]
+    fn bottleneck_classification() {
+        assert_eq!(ltwperf_bottleneck(2, 19_999, 0, 0, 0), LTWPERF_BOTTLENECK_UNKNOWN);
+        assert_eq!(ltwperf_bottleneck(2, 20_000, 0, 0, 0), LTWPERF_BOTTLENECK_SHADER_COMPILE);
+        assert_eq!(ltwperf_bottleneck(0, 0, 8_000_000, 0, 0), LTWPERF_BOTTLENECK_MEMORY_BOUND);
+        assert_eq!(ltwperf_bottleneck(0, 0, 7_999_999, 0, 0), LTWPERF_BOTTLENECK_UNKNOWN);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 800_000, 1000), LTWPERF_BOTTLENECK_GPU_BOUND);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 30_000, 1000), LTWPERF_BOTTLENECK_CPU_BOUND);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 300_000, 1000), LTWPERF_BOTTLENECK_CPU_BOUND);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 300_001, 1000), LTWPERF_BOTTLENECK_MIXED);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 699_999, 1000), LTWPERF_BOTTLENECK_MIXED);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 700_000, 1000), LTWPERF_BOTTLENECK_GPU_BOUND);
+        assert_eq!(ltwperf_bottleneck(0, 0, 0, 0, 0), LTWPERF_BOTTLENECK_UNKNOWN);
     }
 
     #[test]

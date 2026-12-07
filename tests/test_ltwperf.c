@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <math.h>
 
 #include "ltwperf.h"
 
@@ -95,9 +96,58 @@ static void test_convert_unsupported(void) {
     CHECK(rc == 0, "ltwperf: null input rejected");
 }
 
+static void test_frame_stats(void) {
+    ltwperf_frame_stats_t stats;
+    uint32_t uniform[64];
+    for(int i = 0; i < 64; i++) uniform[i] = 16667;
+    CHECK(ltwperf_frame_stats(uniform, 64, &stats) == 1, "ltwperf: frame stats computed");
+    CHECK(stats.frames == 64, "ltwperf: frame count echoed");
+    CHECK(stats.median_us == 16667, "ltwperf: median of uniform input");
+    CHECK(stats.max_us == 16667, "ltwperf: max of uniform input");
+    CHECK(stats.jitter_pct == 0.0, "ltwperf: uniform input has no jitter");
+    CHECK(stats.stability == 100.0, "ltwperf: uniform input fully stable");
+    CHECK(fabs(stats.avg_fps - 1000000.0 / 16667.0) < 1e-9, "ltwperf: avg_fps formula");
+
+    uint32_t spiky[2000];
+    for(int i = 0; i < 1997; i++) spiky[i] = 16667;
+    spiky[1997] = 50000;
+    spiky[1998] = 100000;
+    spiky[1999] = 200000;
+    CHECK(ltwperf_frame_stats(spiky, 2000, &stats) == 1, "ltwperf: spiky stats computed");
+    CHECK(stats.max_us == 200000, "ltwperf: spiky max captured");
+    CHECK(fabs(stats.spike_pct - 0.15) < 1e-9, "ltwperf: spike percentage");
+    CHECK(fabs(stats.fps_p01 - 20.0) < 1e-9, "ltwperf: 0.1% low from p999 index");
+    CHECK(stats.fps_p01 < stats.fps_p1, "ltwperf: 0.1% low below 1% low");
+
+    CHECK(ltwperf_frame_stats(NULL, 10, &stats) == 0, "ltwperf: null frames rejected");
+    CHECK(ltwperf_frame_stats(uniform, 0, &stats) == 0, "ltwperf: zero count rejected");
+    CHECK(ltwperf_frame_stats(uniform, 10, NULL) == 0, "ltwperf: null out rejected");
+}
+
+static void test_bottleneck(void) {
+    CHECK(ltwperf_bottleneck(2, 19999, 0, 0, 0) == LTWPERF_BOTTLENECK_UNKNOWN,
+          "ltwperf: sub-threshold shader time unknown");
+    CHECK(ltwperf_bottleneck(2, 20000, 0, 0, 0) == LTWPERF_BOTTLENECK_SHADER_COMPILE,
+          "ltwperf: shader-compile threshold");
+    CHECK(ltwperf_bottleneck(0, 0, 8000000, 0, 0) == LTWPERF_BOTTLENECK_MEMORY_BOUND,
+          "ltwperf: 8MB upload memory-bound");
+    CHECK(ltwperf_bottleneck(0, 0, 7999999, 0, 0) == LTWPERF_BOTTLENECK_UNKNOWN,
+          "ltwperf: sub-threshold upload unknown");
+    CHECK(ltwperf_bottleneck(0, 0, 0, 800000, 1000) == LTWPERF_BOTTLENECK_GPU_BOUND,
+          "ltwperf: 80% gpu time gpu-bound");
+    CHECK(ltwperf_bottleneck(0, 0, 0, 300000, 1000) == LTWPERF_BOTTLENECK_CPU_BOUND,
+          "ltwperf: 30% gpu time cpu-bound");
+    CHECK(ltwperf_bottleneck(0, 0, 0, 500000, 1000) == LTWPERF_BOTTLENECK_MIXED,
+          "ltwperf: 50% gpu time mixed");
+    CHECK(ltwperf_bottleneck(0, 0, 0, 0, 0) == LTWPERF_BOTTLENECK_UNKNOWN,
+          "ltwperf: no data unknown");
+}
+
 int main(void) {
     test_fnv1a_vectors();
     test_shader_cache();
+    test_frame_stats();
+    test_bottleneck();
     test_convert_identity();
     test_convert_swizzle();
     test_convert_rgb();

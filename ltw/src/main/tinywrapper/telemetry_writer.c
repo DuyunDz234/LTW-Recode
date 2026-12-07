@@ -15,14 +15,17 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <dirent.h>
 #include <stdatomic.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
-#define LTW_TELEMETRY_DEFAULT_INTERVAL_MS 500
+#define LTW_TELEMETRY_DEFAULT_INTERVAL_MS 1000
 #define LTW_TELEMETRY_MIN_INTERVAL_MS 250
 #define LTW_TELEMETRY_MAX_INTERVAL_MS 5000
 #define LTW_TELEMETRY_FALLBACK_PATH "/sdcard/Documents/LTW/telemetry.json"
+#define LTW_TELEMETRY_KEEP_FILES 30
+#define LTW_TELEMETRY_PRUNE_MAX 128
 
 static bool telemetry_on;
 static atomic_bool writer_running;
@@ -127,11 +130,20 @@ static void telemetry_ensure_dirs(const char *base) {
     mkdir(dir, 0755);
 }
 
+static char session_stamp[32];
+static bool session_stamp_valid;
+
 static void telemetry_session_stamp(char *buf, size_t size) {
+    if(session_stamp_valid) {
+        snprintf(buf, size, "%s", session_stamp);
+        return;
+    }
     time_t now = time(NULL);
     struct tm tm_now;
     localtime_r(&now, &tm_now);
     strftime(buf, size, "%Y%m%d-%H%M%S", &tm_now);
+    snprintf(session_stamp, sizeof(session_stamp), "%s", buf);
+    session_stamp_valid = true;
 }
 
 static void telemetry_resolve_path(void) {
@@ -147,6 +159,38 @@ static void telemetry_resolve_path(void) {
     telemetry_session_stamp(stamp, sizeof(stamp));
     snprintf(telemetry_path, sizeof(telemetry_path), "%s/telemetry/telemetry-%s.json",
              base, stamp);
+}
+
+static int telemetry_name_cmp(const void *a, const void *b) {
+    return strcmp((const char*) a, (const char*) b);
+}
+
+static void telemetry_prune_old_files(void) {
+    char dir[512];
+    snprintf(dir, sizeof(dir), "%s/telemetry", ltw_base_dir());
+    DIR *d = opendir(dir);
+    if(d == NULL) return;
+    static char names[LTW_TELEMETRY_PRUNE_MAX][64];
+    size_t count = 0;
+    struct dirent *entry;
+    while((entry = readdir(d)) != NULL) {
+        size_t len = strlen(entry->d_name);
+        if(len >= 10 && len < sizeof(names[count]) && strncmp(entry->d_name, "telemetry-", 10) == 0
+                && strcmp(entry->d_name + len - 5, ".json") == 0) {
+            snprintf(names[count], sizeof(names[count]), "%s", entry->d_name);
+            count++;
+        }
+    }
+    closedir(d);
+    if(count <= LTW_TELEMETRY_KEEP_FILES) return;
+    qsort(names, count, sizeof(names[0]), telemetry_name_cmp);
+    size_t remove_count = count - LTW_TELEMETRY_KEEP_FILES;
+    for(size_t i = 0; i < remove_count; i++) {
+        char path[576];
+        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        unlink(path);
+    }
+    printf("LTW telemetry: pruned %zu old session files\n", remove_count);
 }
 
 void ltw_telemetry_writer_tick(const telemetry_counters_t *current, uint64_t tick_ms) {
@@ -207,6 +251,7 @@ bool ltw_telemetry_writer_start(void) {
         ltw_log_printf("LTW telemetry: target dir %s NOT writable: %s\n",
                        tdir, probe_err);
     }
+    telemetry_prune_old_files();
     telemetry_resolve_path();
     interval_ms = telemetry_env_interval();
     telemetry_mkdir_parents(telemetry_path);

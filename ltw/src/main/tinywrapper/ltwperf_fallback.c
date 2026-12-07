@@ -8,6 +8,7 @@
  */
 
 #include "ltwperf.h"
+#include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,4 +115,72 @@ int ltwperf_convert_ubyte(const uint8_t* in, uint32_t unpack_row_length, uint32_
         }
     }
     return 1;
+}
+
+static int frame_stats_cmp(const void* a, const void* b) {
+    uint32_t va = *(const uint32_t*) a;
+    uint32_t vb = *(const uint32_t*) b;
+    return (va > vb) - (va < vb);
+}
+
+int ltwperf_frame_stats(const uint32_t* frames, uint32_t n, ltwperf_frame_stats_t* out) {
+    if(frames == NULL || out == NULL || n == 0) return 0;
+    uint32_t* sorted = (uint32_t*) malloc(sizeof(uint32_t) * n);
+    if(sorted == NULL) return 0;
+    memcpy(sorted, frames, sizeof(uint32_t) * n);
+    qsort(sorted, n, sizeof(uint32_t), frame_stats_cmp);
+
+    double sum = 0.0;
+    for(uint32_t i = 0; i < n; i++) sum += sorted[i];
+    double mean = sum / n;
+    double var = 0.0;
+    for(uint32_t i = 0; i < n; i++) {
+        double d = sorted[i] - mean;
+        var += d * d;
+    }
+    var /= n;
+    double std = sqrt(var);
+    double jitter = mean > 0.0 ? (std / mean) * 100.0 : 0.0;
+    if(jitter > 100.0) jitter = 100.0;
+
+    uint32_t median = sorted[n / 2];
+    uint32_t spikes = 0;
+    for(uint32_t i = 0; i < n; i++) {
+        if(sorted[i] > 2 * median) spikes++;
+    }
+    double spike_pct = ((double) spikes / n) * 100.0;
+
+    uint32_t last = n - 1;
+    uint32_t idx_p99 = (uint32_t) (0.99 * last);
+    uint32_t idx_p999 = (uint32_t) (0.999 * last);
+    if(idx_p99 > last) idx_p99 = last;
+    if(idx_p999 > last) idx_p999 = last;
+
+    double stability = 100.0 - jitter - spike_pct;
+    if(stability < 0.0) stability = 0.0;
+
+    out->avg_fps = mean > 0.0 ? 1000000.0 / mean : 0.0;
+    out->fps_p1 = sorted[idx_p99] > 0 ? 1000000.0 / sorted[idx_p99] : 0.0;
+    out->fps_p01 = sorted[idx_p999] > 0 ? 1000000.0 / sorted[idx_p999] : 0.0;
+    out->jitter_pct = jitter;
+    out->spike_pct = spike_pct;
+    out->stability = stability;
+    out->median_us = median;
+    out->max_us = sorted[last];
+    out->frames = n;
+    free(sorted);
+    return 1;
+}
+
+int ltwperf_bottleneck(uint64_t shader_compiles, uint64_t shader_compile_us,
+                       uint64_t upload_bytes, uint64_t gpu_us_total, uint64_t wall_ms) {
+    if(shader_compiles > 0 && shader_compile_us >= 20000) return LTWPERF_BOTTLENECK_SHADER_COMPILE;
+    if(upload_bytes >= 8000000) return LTWPERF_BOTTLENECK_MEMORY_BOUND;
+    if(gpu_us_total > 0 && wall_ms > 0) {
+        uint64_t wall_us = wall_ms * 1000;
+        if(gpu_us_total * 100 >= 70 * wall_us) return LTWPERF_BOTTLENECK_GPU_BOUND;
+        if(gpu_us_total * 100 <= 30 * wall_us) return LTWPERF_BOTTLENECK_CPU_BOUND;
+        return LTWPERF_BOTTLENECK_MIXED;
+    }
+    return LTWPERF_BOTTLENECK_UNKNOWN;
 }

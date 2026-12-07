@@ -5,7 +5,7 @@
  */
 
 #include "telemetry.h"
-#include <math.h>
+#include "ltwperf.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,73 +54,44 @@ void ltw_telemetry_add_self_overhead(uint32_t ns) {
     telemetry_instance.self_overhead_ns += ns;
 }
 
-static int telemetry_cmp_u32(const void *a, const void *b) {
-    uint32_t va = *(const uint32_t*) a;
-    uint32_t vb = *(const uint32_t*) b;
-    return (va > vb) - (va < vb);
-}
-
 void ltw_telemetry_snapshot(telemetry_summary_t *out) {
     memset(out, 0, sizeof(*out));
     ltw_telemetry_t *t = &telemetry_instance;
     uint32_t n = t->count;
     if(n == 0) return;
-    uint32_t sorted[LTW_TELEMETRY_RING_FRAMES];
-    memcpy(sorted, t->frame_us, n * sizeof(uint32_t));
-    qsort(sorted, n, sizeof(uint32_t), telemetry_cmp_u32);
 
-    double sum = 0.0;
-    for(uint32_t i = 0; i < n; i++) sum += sorted[i];
-    double mean = sum / n;
-    double var = 0.0;
+    uint32_t flat[LTW_TELEMETRY_RING_FRAMES];
+    uint32_t tail = t->head >= n ? t->head - n : t->head + LTW_TELEMETRY_RING_FRAMES - n;
     for(uint32_t i = 0; i < n; i++) {
-        double d = sorted[i] - mean;
-        var += d * d;
+        flat[i] = t->frame_us[(tail + i) % LTW_TELEMETRY_RING_FRAMES];
     }
-    var /= n;
-    double std = sqrt(var);
-    double jitter = mean > 0.0 ? (std / mean) * 100.0 : 0.0;
-    if(jitter > 100.0) jitter = 100.0;
 
-    uint32_t median = sorted[n / 2];
-    uint32_t spikes = 0;
-    for(uint32_t i = 0; i < n; i++) {
-        if(sorted[i] > 2 * median) spikes++;
+    ltwperf_frame_stats_t stats;
+    if(ltwperf_frame_stats(flat, n, &stats)) {
+        out->frames = stats.frames;
+        out->avg_fps = stats.avg_fps;
+        out->median_us = stats.median_us;
+        out->max_us = stats.max_us;
+        out->fps_p1 = stats.fps_p1;
+        out->fps_p01 = stats.fps_p01;
+        out->jitter_pct = stats.jitter_pct;
+        out->spike_pct = stats.spike_pct;
+        out->stability = stats.stability;
     }
-    double spike_pct = ((double) spikes / n) * 100.0;
-
-    uint32_t idx_p99 = (uint32_t) (0.99 * (n - 1));
-    uint32_t idx_p999 = (uint32_t) (0.999 * (n - 1));
-    if(idx_p99 >= n) idx_p99 = n - 1;
-    if(idx_p999 >= n) idx_p999 = n - 1;
-
-    double stability = 100.0 - jitter - spike_pct;
-    if(stability < 0.0) stability = 0.0;
-
-    out->frames = n;
-    out->avg_fps = mean > 0.0 ? 1000000.0 / mean : 0.0;
-    out->median_us = median;
-    out->max_us = sorted[n - 1];
-    out->fps_p1 = sorted[idx_p99] > 0 ? 1000000.0 / sorted[idx_p99] : 0.0;
-    out->fps_p01 = sorted[idx_p999] > 0 ? 1000000.0 / sorted[idx_p999] : 0.0;
-    out->jitter_pct = jitter;
-    out->spike_pct = spike_pct;
-    out->stability = stability;
     out->self_overhead_ns_per_frame =
             t->frames_recorded > 0 ? (double) t->self_overhead_ns / (double) t->frames_recorded : 0.0;
 }
 
 const char* ltw_telemetry_bottleneck(const telemetry_counters_t *delta, uint64_t wall_ms) {
-    if(delta->shader_compiles > 0 && delta->shader_compile_us >= 20000) return "shader-compile";
-    if(delta->upload_bytes >= 8000000) return "memory-bound";
-    if(delta->gpu_us_total > 0 && wall_ms > 0) {
-        uint64_t gpu_us = delta->gpu_us_total;
-        uint64_t wall_us = wall_ms * 1000;
-        if(gpu_us * 100 >= 70 * wall_us) return "gpu-bound";
-        if(gpu_us * 100 <= 30 * wall_us) return "cpu-bound";
-        return "mixed";
+    switch(ltwperf_bottleneck(delta->shader_compiles, delta->shader_compile_us,
+                              delta->upload_bytes, delta->gpu_us_total, wall_ms)) {
+        case LTWPERF_BOTTLENECK_SHADER_COMPILE: return "shader-compile";
+        case LTWPERF_BOTTLENECK_MEMORY_BOUND: return "memory-bound";
+        case LTWPERF_BOTTLENECK_GPU_BOUND: return "gpu-bound";
+        case LTWPERF_BOTTLENECK_CPU_BOUND: return "cpu-bound";
+        case LTWPERF_BOTTLENECK_MIXED: return "mixed";
+        default: return "unknown";
     }
-    return "unknown";
 }
 
 typedef struct {

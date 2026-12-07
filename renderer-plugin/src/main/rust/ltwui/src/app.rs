@@ -124,7 +124,7 @@ impl App {
         let changed = self.w != w || self.h != h;
         self.w = w;
         self.h = h;
-        self.scale = (w as f32 / 1080.0).clamp(0.85, 1.6).max(density / 2.6).clamp(0.85, 2.0);
+        self.scale = (w as f32 / 360.0).max(density).clamp(1.5, 4.0);
         if changed {
             self.surface.resize(w.max(1), h.max(1));
             self.hit_regions.clear();

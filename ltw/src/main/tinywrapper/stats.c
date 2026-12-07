@@ -61,47 +61,51 @@ bool ltw_stats_enabled(void) {
     return stats_enabled;
 }
 
+static bool stats_counting(void) {
+    return stats_enabled || ltw_telemetry_active();
+}
+
 bool ltw_glerror_watch(void) {
     return glerror_watch;
 }
 
 void ltw_stats_count_draw(GLsizei draws) {
-    if(stats_enabled && draws > 0) stats_draws += draws;
+    if(stats_counting() && draws > 0) stats_draws += draws;
 }
 
 void ltw_stats_count_upload(int64_t bytes) {
-    if(stats_enabled && bytes > 0) {
+    if(stats_counting() && bytes > 0) {
         stats_uploads++;
         stats_upload_bytes += bytes;
     }
 }
 
 void ltw_stats_count_ring_alloc(void) {
-    if(stats_enabled) stats_ring_allocs++;
+    if(stats_counting()) stats_ring_allocs++;
 }
 
 void ltw_stats_count_ring_wait(void) {
-    if(stats_enabled) stats_ring_waits++;
+    if(stats_counting()) stats_ring_waits++;
 }
 
 void ltw_stats_count_ring_fallback(void) {
-    if(stats_enabled) stats_ring_fallbacks++;
+    if(stats_counting()) stats_ring_fallbacks++;
 }
 
 void ltw_stats_count_texcache_hit(void) {
-    if(stats_enabled) stats_texcache_hits++;
+    if(stats_counting()) stats_texcache_hits++;
 }
 
 void ltw_stats_count_texcache_miss(void) {
-    if(stats_enabled) stats_texcache_misses++;
+    if(stats_counting()) stats_texcache_misses++;
 }
 
 void ltw_stats_count_drawbuffers_saved(void) {
-    if(stats_enabled) stats_drawbuffers_saved++;
+    if(stats_counting()) stats_drawbuffers_saved++;
 }
 
 void ltw_stats_gl_error(GLenum err) {
-    if(!glerror_watch) return;
+    if(!glerror_watch && !stats_counting()) return;
     stats_gl_errors++;
     stats_gl_error_last = err;
 }
