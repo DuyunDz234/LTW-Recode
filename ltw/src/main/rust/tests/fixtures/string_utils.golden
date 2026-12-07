@@ -1,0 +1,60 @@
+0	uniform vec4 tex;\nvec4 sample = tex(texture2, uv);	74
+1	textures textureS atexture (tex)	52
+2	aaabbb	22
+3	bbbXbbbbbbb	24
+4	vgpu_texture2D vgpu_texture3D vgpu_texture2DLod	48
+5	nothing to do here	34
+6	aaaaa	19
+7	2
+8	2
+9	0
+10	0
+11	3
+12	2
+13	1
+14	13
+15	-1
+16	0
+17	3
+18	0
+19	2
+20	6
+21	0
+22	0
+23	0
+24	4
+25	1
+26	0
+27	0
+28	4
+29	2
+30	0
+31	5
+32	0
+33	10
+34	0
+35	4
+36	0
+37	vec4
+38	novoid
+39	1234
+40	hello there	27
+41	Xello	21
+42	abZf	22
+43	hello, world	27
+44	XYZabc	19
+45	abcXYZ	19
+46	miINSERT:ddle of the string	36
+47	tail+appended	20
+48	x	17
+49	1
+50	0
+51	1
+52	1
+53	1
+54	0
+55	1	1	1
+56	0	0	0
+57	0	0	0
+58	0	0	0
+59	0	0	1

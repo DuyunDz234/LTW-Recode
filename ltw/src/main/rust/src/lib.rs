@@ -8,6 +8,9 @@
 
 use std::os::raw::c_char;
 
+pub mod env;
+pub mod string_utils;
+
 pub const VERSION: &str = concat!("rust-ltw ", env!("CARGO_PKG_VERSION"));
 
 /// ABI probe exported from the final `librustltw.so`. The C shim logs this on

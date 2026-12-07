@@ -1,0 +1,60 @@
+SEP-REPLACE uniform vec4 texture;\nvec4 sample = texture(texture2, uv);|texture|tex
+SEP-REPLACE textures textureS atexture (texture)|texture|tex
+SEP-REPLACE aaabbb|bbb|ccc
+SIMP-REPLACE aaXaabaa|aa|bbb
+SIMP-REPLACE texture2D texture3D texture2DLod|texture|vgpu_texture
+SIMP-REPLACE nothing to do here|zzz|yyy
+SIMP-REPLACE aaa|aaa|aaaaa
+COUNT uniform vec4 texture;\nvec4 t = texture(tex, uv);|texture
+COUNT textures textureS atexture (texture) texture|texture
+COUNT aaa|a
+COUNT aaa|aa
+COUNTS aaabaaabaa|aa
+COUNTS aaaa|aa
+COUNTS hello|hello
+FIND uniform vec4 texture;|texture
+FIND textures|texture
+FIND abc abc abc|abc
+COUNTLINE \n\n\n
+COUNTLINE no newline here
+COUNTLINE line1\nline2\nline3
+GETLINE line1\nline2\nline3|1
+GETLINE line1\nline2\nline3|0
+GETLINE singleline|0
+GETLINE singleline|5
+GETLINE a\nb\n|2
+GETLINEFOR line0\nfoo\nbar foo\nend|foo
+GETLINEFOR line0\nbar\nend|zzz
+STRNEXT abcabcd|abc
+STRNEXT abcabcd|bcd
+NEXTSTR   \t hello world
+NEXTSTR hello
+NEXTBLANK hello world
+NEXTBLANK   leading blanks
+NEXTLINE first line\nsecond
+PREVSTR one two three|4
+PREVSTR one two three|8
+PREVSTR single|0
+GETNEXTSTR   vec4 uniform;
+GETNEXTSTR novoid
+GETNEXTSTR 1234 abcd
+REPLBYIDX hello world|6|10|there
+REPLBYIDX hello|0|0|X
+REPLBYIDX abcdef|2|4|Z
+INSBYIDX hello world|5|,
+INSBYIDX abc|0|XYZ
+INSBYIDX abc|3|XYZ
+INPLACEINSERT middle of the string|INSERT:
+APPEND tail|+appended
+APPEND |x
+ISDIGIT 5
+ISDIGIT x
+ISVALIDFN a
+ISVALIDFN A
+ISVALIDFN _
+ISVALIDFN 9
+ENV LTW_TEST_ISTRUE|1
+ENV LTW_TEST_ISTRUE|0
+ENV LTW_TEST_ISTRUE|2
+ENV LTW_TEST_ISTRUE|
+ENVUNSET LTW_TEST_ISTRUE

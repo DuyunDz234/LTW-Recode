@@ -21,8 +21,40 @@ endif()
 
 find_package(Git QUIET)
 
-add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c env.c glformats.c license_notice.c main.c multidraw.c of_buffer_copier.c proc.c query.c shader_wrapper.c stats.c streamring.c string_utils.c stubs.c texcache.c unpack.c vertexattrib.c)
+# --- Rust core (ltw_rust staticlib), built with the pinned toolchain ---
+set(RUST_DIR "${CMAKE_SOURCE_DIR}/../rust")
+if(ANDROID)
+	if(ANDROID_ABI STREQUAL "arm64-v8a")
+		set(RUST_TARGET aarch64-linux-android)
+	elseif(ANDROID_ABI STREQUAL "armeabi-v7a")
+		set(RUST_TARGET armv7-linux-androideabi)
+	elseif(ANDROID_ABI STREQUAL "x86_64")
+		set(RUST_TARGET x86_64-linux-android)
+	elseif(ANDROID_ABI STREQUAL "x86")
+		set(RUST_TARGET i686-linux-android)
+	else()
+		message(FATAL_ERROR "No Rust target mapped for ANDROID_ABI=${ANDROID_ABI}")
+	endif()
+else()
+	set(RUST_TARGET x86_64-unknown-linux-gnu)
+endif()
+set(RUST_LIB "${RUST_DIR}/target/${RUST_TARGET}/release/libltw_rust.a")
+file(GLOB RUST_SOURCES CONFIGURE_DEPENDS "${RUST_DIR}/src/*.rs")
+add_custom_command(
+	OUTPUT "${RUST_LIB}"
+	COMMAND cargo build --release --target "${RUST_TARGET}"
+	WORKING_DIRECTORY "${RUST_DIR}"
+	DEPENDS "${RUST_DIR}/Cargo.toml" "${RUST_DIR}/rust-toolchain.toml"
+		${RUST_SOURCES}
+	VERBATIM
+)
+add_custom_target(ltw_rust_build DEPENDS "${RUST_LIB}")
+add_library(ltw_rust STATIC IMPORTED GLOBAL)
+set_target_properties(ltw_rust PROPERTIES IMPORTED_LOCATION "${RUST_LIB}")
+
+add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c glformats.c license_notice.c main.c multidraw.c of_buffer_copier.c proc.c query.c shader_wrapper.c stats.c streamring.c stubs.c texcache.c unpack.c vertexattrib.c)
 set_target_properties(ltw PROPERTIES OUTPUT_NAME rustltw)
+add_dependencies(ltw ltw_rust_build)
 include_directories("${CMAKE_SOURCE_DIR}")
 add_subdirectory(unordered_map)
 add_subdirectory(vgpu_shaderconv)
@@ -54,8 +86,10 @@ if(GIT_FOUND)
 	endif()
 endif()
 
-target_link_libraries(ltw unordered_map vgpu_shaderconv glsl_optimizer)
+target_link_libraries(ltw ltw_rust unordered_map vgpu_shaderconv glsl_optimizer)
 if(ANDROID)
 	target_link_libraries(ltw log)
+else()
+	target_link_libraries(ltw pthread)
 endif()
 
