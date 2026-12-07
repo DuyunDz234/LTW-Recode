@@ -9,6 +9,7 @@
 #include "env.h"
 #include "stats.h"
 #include "telemetry_writer.h"
+#include "config.h"
 #include <string.h>
 #include <time.h>
 
@@ -19,6 +20,7 @@ EGLContext (*host_eglCreateContext)(EGLDisplay dpy, EGLConfig config, EGLContext
 EGLBoolean (*host_eglDestroyContext)(EGLDisplay dpy, EGLContext ctx);
 EGLBoolean (*host_eglMakeCurrent) (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx);
 EGLBoolean (*host_eglSwapBuffers) (EGLDisplay dpy, EGLSurface surface);
+EGLBoolean (*host_eglSwapInterval) (EGLDisplay dpy, EGLint interval);
 
 void init_egl() {
     context_map = alloc_intmap();
@@ -77,6 +79,12 @@ static bool init_context(context_t* tw_context) {
     if(!tw_context->texdesc_map) goto fail_dealloc;
     tw_context->texbind_map = alloc_intmap_safe();
     if(!tw_context->texbind_map) goto fail_dealloc;
+    tw_context->vao_element_map = alloc_intmap_safe();
+    if(!tw_context->vao_element_map) goto fail_dealloc;
+    tw_context->current_vao = 0;
+    tw_context->element_cache_vao = ELEMENT_TRACKING_VAO_NONE;
+    tw_context->element_cache_value = 0;
+    tw_context->element_tracking = true;
     for(int i = 0; i < MAX_BOUND_BASEBUFFERS; i++) {
         unordered_map *map = alloc_intmap_safe();
         if(!map) goto fail_dealloc;
@@ -100,6 +108,8 @@ static bool init_context(context_t* tw_context) {
         unordered_map_free(tw_context->texdesc_map);
     if(tw_context->texbind_map)
         unordered_map_free(tw_context->texbind_map);
+    if(tw_context->vao_element_map)
+        unordered_map_free(tw_context->vao_element_map);
     fail:
     return false;
 }
@@ -110,6 +120,7 @@ static void free_context(context_t* tw_context) {
     unordered_map_free(tw_context->framebuffer_map);
     unordered_map_free(tw_context->texdesc_map);
     unordered_map_free(tw_context->texbind_map);
+    unordered_map_free(tw_context->vao_element_map);
     if(tw_context->extensions_string != NULL) free(tw_context->extensions_string);
     if(tw_context->nextras != 0 && tw_context->extra_extensions_array != NULL) {
         for(int i = 0; i < tw_context->nextras; i++) {

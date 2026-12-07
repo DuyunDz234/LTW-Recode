@@ -8,6 +8,7 @@
 #include <egl.h>
 #include <stats.h>
 #include <stdlib.h>
+#include "main.h"
 #include "basevertex.h"
 #include "streamring.h"
 
@@ -38,8 +39,7 @@ void glMultiDrawArrays( GLenum mode, GLint *first, GLsizei *count, GLsizei primc
 void glMultiDrawElements( GLenum mode, GLsizei *count, GLenum type, const void * const *indices, GLsizei primcount )
 {
     if(!current_context) return;
-    GLint elementbuffer;
-    es3_functions.glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &elementbuffer);
+    GLuint elementbuffer = ltw_tracked_element_buffer();
     GLsizei total = 0, offset = 0, typebytes = type_bytes(type);
     for (GLsizei i = 0; i < primcount; i++) {
         total += count[i];
@@ -71,7 +71,10 @@ void glMultiDrawElements( GLenum mode, GLsizei *count, GLenum type, const void *
     }
     es3_functions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, upload_buffer);
     es3_functions.glDrawElements(mode, total, type, (const void*)(uintptr_t)ring_offset);
-    if(elementbuffer != 0) es3_functions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementbuffer);
+    if(elementbuffer != 0) {
+        es3_functions.glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementbuffer);
+        ltw_note_element_buffer(elementbuffer);
+    }
     ltw_stats_count_draw(1);
 
 }

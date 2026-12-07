@@ -160,7 +160,6 @@ void glTexSubImage2D(GLenum target,
 
     GLuint unpackPBOid = current_context->bound_buffers[get_buffer_index(GL_PIXEL_UNPACK_BUFFER)];
     void* pbodata;
-    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackPBOid);
     if (unpackPBOid != 0) {
         GLint64 bufferSize = 0;
         es3_functions.glGetBufferParameteri64v(GL_PIXEL_UNPACK_BUFFER, GL_BUFFER_SIZE, &bufferSize);

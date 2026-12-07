@@ -504,6 +504,57 @@ void glBindBuffer(GLenum buffer, GLuint name) {
     int buffer_index = get_buffer_index(buffer);
     if(buffer_index == -1) return;
     current_context->bound_buffers[buffer_index] = name;
+    if(buffer == GL_ELEMENT_ARRAY_BUFFER) ltw_note_element_buffer(name);
+}
+
+void ltw_note_element_buffer(GLuint name) {
+    current_context->element_cache_vao = current_context->current_vao;
+    current_context->element_cache_value = name;
+    unordered_map_put(current_context->vao_element_map, (void*)(uintptr_t) current_context->current_vao, (void*)(uintptr_t) name);
+}
+
+static bool element_tracking_disabled;
+
+__attribute__((constructor)) static void element_tracking_init_env() {
+    element_tracking_disabled = env_istrue("LTW_NO_ELEMENT_TRACKING");
+}
+
+GLuint ltw_tracked_element_buffer(void) {
+    if(element_tracking_disabled || !current_context->element_tracking) {
+        GLint elementbuffer = 0;
+        es3_functions.glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &elementbuffer);
+        return (GLuint) elementbuffer;
+    }
+    if(current_context->element_cache_vao != current_context->current_vao) {
+        void* cached = unordered_map_get(current_context->vao_element_map, (void*)(uintptr_t) current_context->current_vao);
+        GLuint value;
+        if(cached != NULL) {
+            value = (GLuint)(uintptr_t) cached;
+        }else {
+            GLint elementbuffer = 0;
+            es3_functions.glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING, &elementbuffer);
+            value = (GLuint) elementbuffer;
+            unordered_map_put(current_context->vao_element_map, (void*)(uintptr_t) current_context->current_vao, (void*)(uintptr_t) value);
+        }
+        current_context->element_cache_vao = current_context->current_vao;
+        current_context->element_cache_value = value;
+    }
+    return current_context->element_cache_value;
+}
+
+void glBindVertexArray(GLuint vao) {
+    if(!current_context) return;
+    es3_functions.glBindVertexArray(vao);
+    current_context->current_vao = vao;
+}
+
+void glDeleteVertexArrays(GLsizei n, const GLuint *arrays) {
+    if(!current_context) return;
+    es3_functions.glDeleteVertexArrays(n, arrays);
+    for(GLsizei i = 0; i < n; i++) {
+        unordered_map_remove(current_context->vao_element_map, (void*)(uintptr_t) arrays[i]);
+        if(current_context->current_vao == arrays[i]) current_context->current_vao = 0;
+    }
 }
 
 static basebuffer_binding_t* set_basebuffer(GLenum target, GLuint index, GLuint buffer) {

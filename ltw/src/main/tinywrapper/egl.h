@@ -15,6 +15,7 @@
 
 #define MAX_BOUND_BUFFERS 9
 #define MAX_BOUND_BASEBUFFERS 4
+#define ELEMENT_TRACKING_VAO_NONE 0xFFFFFFFFu
 #define MAX_DRAWBUFFERS 8
 #define MAX_FBTARGETS 8
 #define MAX_TMUS 8
@@ -91,6 +92,11 @@ typedef struct {
     unordered_map* bound_basebuffers[MAX_BOUND_BASEBUFFERS];
     unordered_map* texdesc_map;
     unordered_map* texbind_map;
+    unordered_map* vao_element_map;
+    GLuint current_vao;
+    GLuint element_cache_vao;
+    GLuint element_cache_value;
+    bool element_tracking;
     unpack_state_t unpack, hwunpack;
     int proxy_width, proxy_height, proxy_intformat, maxTextureSize;
     GLint max_drawbuffers;
