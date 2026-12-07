@@ -63,7 +63,7 @@ public class MainActivity extends Activity implements RustUiView.PermissionHost 
     private void requestStorageAccess() {
         if (Build.VERSION.SDK_INT >= 30) {
             if (Environment.isExternalStorageManager()) {
-                onPermissionResult(true);
+                view.onPermissionResult(true);
                 return;
             }
             try {
@@ -80,14 +80,14 @@ public class MainActivity extends Activity implements RustUiView.PermissionHost 
         } else if (Build.VERSION.SDK_INT >= 23) {
             if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
                     == PackageManager.PERMISSION_GRANTED) {
-                onPermissionResult(true);
+                view.onPermissionResult(true);
             } else {
                 requestPermissions(
                         new String[]{Manifest.permission.READ_EXTERNAL_STORAGE},
                         REQUEST_LEGACY_STORAGE);
             }
         } else {
-            onPermissionResult(true);
+            view.onPermissionResult(true);
         }
     }
 
@@ -97,14 +97,14 @@ public class MainActivity extends Activity implements RustUiView.PermissionHost 
         if (requestCode == REQUEST_LEGACY_STORAGE) {
             boolean granted = grantResults.length > 0
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            onPermissionResult(granted);
+            view.onPermissionResult(granted);
         }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        onPermissionResult(hasStorageAccess());
+        view.onPermissionResult(hasStorageAccess());
     }
 
     private void ensureStorageLayout() {
