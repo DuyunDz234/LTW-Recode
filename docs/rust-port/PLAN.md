@@ -10,9 +10,14 @@ Amendment duyệt lần 2 (2024, commit này):
   bị ARM thật, kết quả ghi vào `BENCH.md`. Phase 0 tạo BENCH.md + template; Bước 5 KHÔNG
   bắt đầu nếu thiếu baseline.
 - **armv7**: MojoLauncher còn hỗ trợ arm32 (`NativesExtractor.java:48`: `ARCH_ARM →
-  armeabi-v7a`) → giữ armv7. NEON intrinsics Rust cho aarch32 stable từ Rust 1.61 → port
-  thẳng sang Rust; nếu diff-test armv7 lệch bit, giữ module pixel ở C cho armv7 qua
-  `#[cfg(not(target_arch = "aarch64"))]`-style tách (C giữ NEON `-mfpu=neon` như cũ).
+  armeabi-v7a`) → giữ armv7. **Probe NEON (đã chạy thật, commit CI-fix 4d1bba7):**
+  `core::arch::arm` NEON intrinsics **không stable** trên Rust 1.100.0/armv7-linux-androideabi
+  — cả `vld1q_u8`/`vaddq_u8`/`vst1q_u8` đều bị `E0658: unstable library feature
+  stdarch_arm_neon_intrinsics` (32 lỗi E0658 trên 6 probe fn). Aarch64 ngược lại: probe 6 fn
+  (`vaddq_u8`, `vfmaq_f32`, `vaddvq_u32`, `vmovl_u8`, `vzip1q_u8`, `vqaddq_s16`) build
+  `--target aarch64-linux-android` sạch trên stable 1.100.0. → **quyết định:** module pixel
+  NEON ở C cho armv7 qua cfg từ đầu; SIMD aarch64 ở Rust được phép (diff-test trước khi
+  dùng). Auto-vectorization LLVM vẫn tạo NEON cho armv7 không cần intrinsics.
 - **Cài song song: bỏ giả định.** Quy trình test §5.1 "gỡ một, cài một".
 - **FFI glsl_optimizer: 1 wrapper cấp phát duy nhất** — `optimizer_alloc`/`optimizer_free`
   bằng allocator C; Rust không bao giờ free chuỗi do C tạo; test wrapper ở phase 11.
@@ -181,9 +186,9 @@ Backlog (từ ANALYSIS §4, thứ tự kỳ vọng ROI):
 ## 7. Rủi ro & mở
 
 - Không cài song song (mục 5.1): mọi so sánh qua quy trình gỡ/cài hai chiều.
-- armv7: NEON Rust aarch32 stable từ 1.61; nếu diff-test 32-bit lệch bit → giữ module
-  pixel ở C cho armv7 qua cfg (C giữ `-mfpu=neon` như cũ). 32-bit không test được trên
-  host — QEMU user-mode nếu cần.
+- armv7: NEON intrinsics Rust aarch32 **unstable trên stable** (probe 4d1bba7, không phụ
+  thuộc diff-test bit) → giữ module pixel ở C cho armv7 qua cfg (C giữ `-mfpu=neon` như cũ).
+  32-bit không test được trên host — QEMU user-mode nếu cần.
 - glsl_optimizer FFI: một wrapper duy nhất sở hữu vòng đời chuỗi — C cấp phát, Rust chỉ
   đọc; giải phóng qua cùng allocator C qua hàm `optimizer_free` wrapper (test ở phase 11).
   Rust không free chuỗi C bằng allocator Rust, và ngược lại.
