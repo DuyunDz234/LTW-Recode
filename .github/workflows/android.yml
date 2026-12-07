@@ -17,7 +17,7 @@ jobs:
         cache: gradle
 
     - name: Install Rust Android targets (toolchain pinned by rust-toolchain.toml)
-      run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android
+      run: rustup toolchain install 1.100.0 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
