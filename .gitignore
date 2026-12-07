@@ -3,3 +3,6 @@
 /shelf/
 /workspace.xml
 local.properties
+ltw/src/main/rust/target
+ltw/src/main/rust/Cargo.lock
+

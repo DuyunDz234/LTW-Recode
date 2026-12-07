@@ -1,0 +1,38 @@
+name: Rust CI
+
+on:
+  push:
+    branches: [ rust-ltw ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (pinned)
+        run: |
+          rustup toolchain install 1.100.0 --component rustfmt,clippy
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+
+      - name: Format
+        working-directory: ltw/src/main/rust
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        working-directory: ltw/src/main/rust
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test (host)
+        working-directory: ltw/src/main/rust
+        run: cargo test
+
+      - name: Build staticlib (aarch64-linux-android, no linker needed)
+        working-directory: ltw/src/main/rust
+        run: cargo build --release --target aarch64-linux-android
+
+      - name: Build staticlib (armv7-linux-androideabi)
+        working-directory: ltw/src/main/rust
+        run: cargo build --release --target armv7-linux-androideabi
