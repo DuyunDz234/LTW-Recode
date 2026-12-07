@@ -19,6 +19,10 @@
 INTERNAL eglMustCastToProperFunctionPointerType (*host_eglGetProcAddress)(const char *procname);
 INTERNAL es3_functions_t es3_functions;
 
+// Rust core init (phase 4): env switches + stats; version probe for logcat.
+extern void ltw_rust_init(void);
+extern const char* ltw_rust_version(void);
+
 static void error_sysegl() {
     printf("LTWInit: Failed to load system EGL: %s\n", dlerror());
     abort();
@@ -39,6 +43,8 @@ static void init_es3_proc() {
 }
 
 __attribute__((constructor, used)) void proc_init(){
+    ltw_rust_init();
+    printf("Rust-LTW init: %s\n", ltw_rust_version());
     const char* systemEglPath = "libEGL.so";
     const char* eglPath = getenv("LIBGL_EGL") != NULL ? getenv("LIBGL_EGL") : systemEglPath;
     int flags = RTLD_LAZY | RTLD_LOCAL;

@@ -52,7 +52,7 @@ add_custom_target(ltw_rust_build DEPENDS "${RUST_LIB}")
 add_library(ltw_rust STATIC IMPORTED GLOBAL)
 set_target_properties(ltw_rust PROPERTIES IMPORTED_LOCATION "${RUST_LIB}")
 
-add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c glformats.c license_notice.c main.c multidraw.c of_buffer_copier.c proc.c query.c shader_wrapper.c stats.c streamring.c stubs.c texcache.c unpack.c vertexattrib.c)
+add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c glformats.c license_notice.c main.c multidraw.c of_buffer_copier.c proc.c query.c shader_wrapper.c streamring.c stubs.c texcache.c unpack.c vertexattrib.c)
 set_target_properties(ltw PROPERTIES OUTPUT_NAME rustltw)
 add_dependencies(ltw ltw_rust_build)
 include_directories("${CMAKE_SOURCE_DIR}")

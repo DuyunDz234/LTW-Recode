@@ -1,0 +1,273 @@
+0	0 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	0
+22	0
+23	0
+24	0
+25	0
+26	0
+27	0 0
+LTW stats: enabled, printing a summary every 5 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	LTW stats: 1.6 fps, frame min/avg/max 0.00/100.00/500.00 ms, 3 draws, ring 1 allocs (1 waits, 1 fallback), texcache 1 hits/1 misses, drawbuffers skipped 1, 2 tex uploads (6.0 MB), GLerr 0 last=0x0
+0
+22	0
+23	LTW stats: 0.1 fps, frame min/avg/max 900.00/900.00/900.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+24	0
+25	0
+26	0
+27	1 0
+LTW stats: enabled, printing a summary every 5 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	LTW stats: 1.6 fps, frame min/avg/max 0.00/100.00/500.00 ms, 3 draws, ring 1 allocs (1 waits, 1 fallback), texcache 1 hits/1 misses, drawbuffers skipped 1, 2 tex uploads (6.0 MB), GLerr 0 last=0x0
+0
+22	0
+23	LTW stats: 0.1 fps, frame min/avg/max 900.00/900.00/900.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+24	0
+25	0
+26	0
+27	1 0
+LTW stats: enabled, printing a summary every 5 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	LTW stats: 1.6 fps, frame min/avg/max 0.00/100.00/500.00 ms, 3 draws, ring 1 allocs (1 waits, 1 fallback), texcache 1 hits/1 misses, drawbuffers skipped 1, 2 tex uploads (6.0 MB), GLerr 0 last=0x0
+0
+22	0
+23	LTW stats: 0.1 fps, frame min/avg/max 900.00/900.00/900.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+24	0
+25	0
+26	0
+27	1 0
+LTW stats: enabled, printing a summary every 1 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	LTW stats: 1.7 fps, frame min/avg/max 100.00/33.33/100.00 ms, 3 draws, ring 1 allocs (1 waits, 1 fallback), texcache 1 hits/1 misses, drawbuffers skipped 1, 2 tex uploads (6.0 MB), GLerr 0 last=0x0
+0
+18	0
+19	LTW stats: 0.8 fps, frame min/avg/max 500.00/500.00/500.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+20	0
+21	0
+22	LTW stats: 3.0 fps, frame min/avg/max 0.00/500.00/900.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+23	LTW stats: 0.1 fps, frame min/avg/max 0.00/0.00/0.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+24	0
+25	0
+26	0
+27	1 0
+LTW stats: enabled, printing a summary every 5 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	LTW stats: 1.6 fps, frame min/avg/max 0.00/100.00/500.00 ms, 3 draws, ring 1 allocs (1 waits, 1 fallback), texcache 1 hits/1 misses, drawbuffers skipped 1, 2 tex uploads (6.0 MB), GLerr 0 last=0x0
+0
+22	0
+23	LTW stats: 0.1 fps, frame min/avg/max 900.00/900.00/900.00 ms, 0 draws, ring 0 allocs (0 waits, 0 fallback), texcache 0 hits/0 misses, drawbuffers skipped 0, 0 tex uploads (0.0 MB), GLerr 0 last=0x0
+0
+24	0
+25	0
+26	0
+27	1 0
+LTW stats: enabled, printing a summary every 3600 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	0
+22	0
+23	0
+24	0
+25	0
+26	0
+27	1 0
+LTW stats: enabled, printing a summary every 12 seconds
+0	1 0
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	0
+22	0
+23	LTW stats: 0.5 fps, frame min/avg/max 0.00/177.78/900.00 ms, 3 draws, ring 1 allocs (1 waits, 1 fallback), texcache 1 hits/1 misses, drawbuffers skipped 1, 2 tex uploads (6.0 MB), GLerr 0 last=0x0
+0
+24	0
+25	0
+26	0
+27	1 0
+LTW glerror watch: enabled
+0	0 1
+1	0
+2	0
+3	0
+4	0
+5	0
+6	0
+7	0
+8	0
+9	0
+10	0
+11	0
+12	0
+13	0
+14	0
+15	0
+16	0
+17	0
+18	0
+19	0
+20	0
+21	0
+22	0
+23	0
+24	0
+25	0
+26	0
+27	0 1

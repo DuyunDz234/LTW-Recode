@@ -10,6 +10,7 @@ use std::os::raw::c_char;
 
 pub mod env;
 pub mod intmap;
+pub mod stats;
 pub mod string_utils;
 pub mod texcache;
 

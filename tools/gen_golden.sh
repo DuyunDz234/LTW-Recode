@@ -28,3 +28,23 @@ CPATH=${CPATH:-} gcc -I ltw/src/main/tinywrapper -I ltw/src/main/tinywrapper/uno
     -o /tmp/ltw_oracle_texcache 2>/dev/null
 /tmp/ltw_oracle_texcache < tools/oracle/texcache_cases.txt > "$FIX/texcache.golden"
 echo "golden regenerated: $FIX/texcache.golden ($(wc -l < "$FIX/texcache.golden") lines)"
+gcc -Dclock_gettime=ltw_oracle_clock_gettime -I ltw/src/main/tinywrapper \
+    tools/oracle/stats_oracle.c \
+    ltw/src/main/tinywrapper/stats.c \
+    ltw/src/main/tinywrapper/env.c \
+    -o /tmp/ltw_oracle_stats 2>/dev/null
+stats_run() {
+    env -u LTW_STATS -u LTW_GLERROR_WATCH -u LTW_STATS_INTERVAL "$@" \
+        /tmp/ltw_oracle_stats < tools/oracle/stats_cases.txt >> "$FIX/stats.golden"
+}
+: > "$FIX/stats.golden"
+stats_run
+stats_run LTW_STATS=1
+stats_run LTW_STATS=1 LTW_STATS_INTERVAL=0
+stats_run LTW_STATS=1 LTW_STATS_INTERVAL=abc
+stats_run LTW_STATS=1 LTW_STATS_INTERVAL=1
+stats_run LTW_STATS=1 LTW_STATS_INTERVAL=3601
+stats_run LTW_STATS=1 LTW_STATS_INTERVAL=3600
+stats_run LTW_STATS=1 LTW_STATS_INTERVAL=12abc
+stats_run LTW_GLERROR_WATCH=1
+echo "golden regenerated: $FIX/stats.golden ($(wc -l < "$FIX/stats.golden") lines)"
