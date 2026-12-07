@@ -10,6 +10,11 @@
 //! the original C sources (`tools/oracle/`).
 
 #![allow(unsafe_code)]
+// The C-ABI surface documents the buffer contract once at module level (each
+// function mirrors a string_utils.c function of the same name).
+#![allow(clippy::missing_safety_doc)]
+// Parameter names mirror the C ABI signatures byte-for-byte.
+#![allow(non_snake_case)]
 
 use std::os::raw::{c_char, c_int};
 
@@ -34,7 +39,7 @@ const fn build_separators() -> [c_char; 31] {
 }
 
 #[repr(transparent)]
-struct CStrPtr(*const c_char);
+pub struct CStrPtr(*const c_char);
 // SAFETY: points at the immutable SEPARATORS literal.
 unsafe impl Sync for CStrPtr {}
 
@@ -45,6 +50,11 @@ pub static AllSeparators: CStrPtr = CStrPtr(SEPARATORS.as_ptr());
 /// SAFETY: `p` points into the NUL-terminated buffer at `base`; mirrors the
 /// C boundary check `strchr(AllSeparators, p[lS]) != NULL && (p == pBuffer ||
 /// strchr(AllSeparators, p[-1]) != NULL)` (strchr also matches the NUL).
+///
+/// # Safety
+///
+/// See the SAFETY note above; the C caller must uphold the same
+/// buffer contract as the original implementation.
 unsafe fn boundary_ok(base: *const c_char, p: *const c_char, ls: usize) -> bool {
     if strchr(SEPARATORS.as_ptr(), (*p.add(ls)).into()).is_null() {
         return false;
@@ -54,6 +64,11 @@ unsafe fn boundary_ok(base: *const c_char, p: *const c_char, ls: usize) -> bool 
 
 /// SAFETY: `pBuffer` is a malloc'd buffer with an allocated size of at least
 /// `*size` bytes, exactly as in string_utils.c.
+///
+/// # Safety
+///
+/// See the SAFETY note above; the C caller must uphold the same
+/// buffer contract as the original implementation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gl4es_resize_if_needed(
     pBuffer: *mut c_char,
@@ -72,6 +87,11 @@ pub unsafe extern "C" fn gl4es_resize_if_needed(
 
 /// SAFETY: `pBuffer`/`size` follow the string_utils.c convention (malloc'd,
 /// NUL-terminated, `*size` = allocated size).
+///
+/// # Safety
+///
+/// See the SAFETY note above; the C caller must uphold the same
+/// buffer contract as the original implementation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gl4es_inplace_replace(
     pBuffer: *mut c_char,
@@ -134,6 +154,11 @@ pub unsafe extern "C" fn gl4es_inplace_replace_simple(
 
 /// SAFETY: `startIndex`/`endIndex` are trusted exactly as in the C code, which
 /// performs unchecked pointer arithmetic on them.
+///
+/// # Safety
+///
+/// See the SAFETY note above; the C caller must uphold the same
+/// buffer contract as the original implementation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn InplaceReplaceByIndex(
     pBuffer: *mut c_char,
@@ -189,6 +214,11 @@ pub unsafe extern "C" fn InplaceInsertByIndex(
 
 /// SAFETY: `master` is the buffer that owns the allocation; `pBuffer` points
 /// somewhere inside it, exactly as in string_utils.c.
+///
+/// # Safety
+///
+/// See the SAFETY note above; the C caller must uphold the same
+/// buffer contract as the original implementation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gl4es_inplace_insert(
     pBuffer: *mut c_char,
@@ -225,7 +255,7 @@ pub unsafe extern "C" fn gl4es_getline(pBuffer: *mut c_char, num: c_int) -> *mut
     let mut n = num;
     while n > 0 {
         n -= 1;
-        p = strstr(p, b"\n\0".as_ptr() as *const c_char);
+        p = strstr(p, c"\n".as_ptr());
         if p.is_null() {
             break;
         }
@@ -243,7 +273,7 @@ pub unsafe extern "C" fn gl4es_countline(pBuffer: *const c_char) -> c_int {
     let mut n: c_int = 0;
     let mut p = pBuffer;
     loop {
-        p = strstr(p, b"\n\0".as_ptr() as *const c_char);
+        p = strstr(p, c"\n".as_ptr());
         if p.is_null() {
             break;
         }
@@ -262,7 +292,7 @@ pub unsafe extern "C" fn gl4es_getline_for(pBuffer: *const c_char, s: *const c_c
     }
     let mut p = pBuffer;
     loop {
-        p = strstr(p, b"\n\0".as_ptr() as *const c_char);
+        p = strstr(p, c"\n".as_ptr());
         if p.is_null() {
             break;
         }
@@ -349,6 +379,11 @@ pub unsafe extern "C" fn gl4es_countstring_simple(pBuffer: *mut c_char, s: *cons
 
 /// SAFETY: `Str` is the start of the buffer and `pBuffer` points inside it,
 /// as in string_utils.c.
+///
+/// # Safety
+///
+/// See the SAFETY note above; the C caller must uphold the same
+/// buffer contract as the original implementation.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn gl4es_prev_str(Str: *mut c_char, pBuffer: *mut c_char) -> *mut c_char {
     if pBuffer.is_null() {

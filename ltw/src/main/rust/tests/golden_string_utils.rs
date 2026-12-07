@@ -282,7 +282,7 @@ fn run_case(line: &str) -> String {
         "ENV" | "ENVUNSET" => {
             let name = &fld(&f, 0);
             if op == "ENV" {
-                std::env::set_var(name, &fld(&f, 1));
+                std::env::set_var(name, fld(&f, 1));
             } else {
                 std::env::remove_var(name);
             }
