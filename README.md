@@ -17,6 +17,13 @@ Install the APK; the launcher then lists `LTW Renderer` in its renderer settings
 The plugin registers itself through the `fclPlugin_V2` / `fclPlugin` manifest
 metadata and ships `libltw.so` for all four ABIs.
 
+The performance kernels (shader conversion cache, FNV-1a hashing, GLubyte
+texture conversion) live in the Rust crate `ltw/src/main/rust/ltwperf`. When
+CMake finds a usable `cargo` for the target it builds the Rust static library;
+otherwise it transparently falls back to the C implementation in
+`ltwperf_fallback.c`, so neither Rust nor any specific Rust target is a build
+dependency. Set `LTW_FORCE_C_FALLBACK=ON` to skip Rust entirely.
+
 #### Release signing (CI)
 
 The `Build LTW APK` workflow signs with the debug key by default. To sign with
@@ -72,13 +79,16 @@ LTW has few environment variables to control the behaviour:
 * `LTW_GLERROR_WATCH` - Drains `glGetError()` once per frame at swap time, counts pending errors and reports the last error code in the stats summary. Opt-in bug-hunting aid; off by default since draining the error flag is visible to the app.
 * `LTW_TELEMETRY` - Enables the telemetry subsystem: 1024-frame ring of frame times, 1%/0.1% low FPS, stability score, bottleneck label and event log, written as JSON by a background thread. Completely inert (no thread, no writes, one bool check per frame) unless set to 1.
 * `LTW_BASE_DIR` - Base directory for the fixed LTW layout (default `/storage/emulated/0/LTW`): `<base>/telemetry/` for session files, `<base>/logs/` for the rotating `ltw.log`, and `<base>/ltw.conf` for config. Directories are created on startup if missing.
-* `ltw.conf` - Key=value config file at `<base>/ltw.conf` (comments start with `#`). Primary config source: it wins over env vars. If missing, LTW creates a default (`telemetry=1`, or `telemetry=0` when `LTW_TELEMETRY=0` is set). Currently the only key is `telemetry`.
+* `ltw.conf` - Key=value config file at `<base>/ltw.conf` (comments start with `#`). Primary config source: it wins over env vars. If missing, LTW creates a default (`telemetry=1`, or `telemetry=0` when `LTW_TELEMETRY=0` is set). Keys: `telemetry` (`0`/`1`) and `swap_interval` (`0` = vsync off / uncapped FPS (default), `1` = vsync on, `-1` = pass the app's request through to the driver).
 * `LTW_TELEMETRY_FILE` - Output path override for the telemetry JSON (default `<base>/telemetry/telemetry-<session-stamp>.json`, one file per game session). Written atomically (temp file + rename) every interval by the writer thread, never on the render thread. When the primary path is unwritable, LTW falls back to `/sdcard/Documents/LTW/telemetry.json`, then `$LTW_TELEMETRY_FALLBACK_DIR`, `$HOME`, or the current directory.
 * `LTW_TELEMETRY_INTERVAL_MS` - Writer interval in milliseconds (250-5000, default 500). Telemetry's own per-frame overhead is measured and reported as `self_overhead_ns_per_frame` in the JSON.
 * `LTW_NO_TEXSTATE_CACHE` - Disables the texture state cache (depth-type/internal-format). Rollback switch for the cache introduced for performance. Off by default (cache enabled).
 * `LTW_NO_DRAWBUFFERS_CACHE` - Disables skipping redundant `glDrawBuffers` attachment rebinds. Rollback switch for the cache introduced for performance. Off by default (cache enabled).
 * `LTW_NO_STREAM_RING` - Disables the persistent stream ring buffers used for indirect-draw parameter uploads and `glMultiDrawElements` index merging, restoring per-call `glBufferData(GL_STREAM_DRAW)`. Rollback switch for the ring introduced for performance. Off by default (ring enabled).
 * `LTW_STREAM_RING_MB` - Size of the merged-index stream ring in MB (1-64, default 4). Larger merged index sets fall back to per-call `glBufferData`.
+* `LTW_SWAP_INTERVAL` - Swap interval requested by LTW (0-4; `-1` passes the app's own request through). Defaults to `0` (vsync off) so FPS is not locked to the display refresh; a `swap_interval` key in `ltw.conf` wins over this.
+* `LTW_NO_ELEMENT_TRACKING` - Disables LTW's per-VAO element-array-buffer tracking and restores a `glGetIntegerv(GL_ELEMENT_ARRAY_BUFFER_BINDING)` round-trip on every draw call. Rollback switch for the tracking introduced for performance. Off by default (tracking enabled).
+* `LTW_NO_SHADER_CACHE` - Disables both the shader conversion cache (memoizes `optimize_shader` results by source hash) and the patched fragment shader reuse in `glLinkProgram`. Rollback switch for the caches introduced to remove the shader-compile stutter when first entering a world. Off by default (caches enabled).
 
 ### Linux/macOS/iOS
 

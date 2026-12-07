@@ -13,10 +13,12 @@
 #include <sys/types.h>
 
 #define LTW_BASE_DIR_DEFAULT "/storage/emulated/0/LTW"
-#define LTW_CONF_DEFAULT "# LTW config\n# Dat telemetry=0 de tat thu nghiem telemetry.\ntelemetry=1\n"
+#define LTW_CONF_DEFAULT "# LTW config\n# Dat telemetry=0 de tat thu nghiem telemetry.\n# swap_interval: 0 = tat vsync (uncapped FPS), 1 = bat vsync, -1 = theo driver/app.\ntelemetry=1\n"
 
 static bool conf_telemetry;
 static const char *conf_source = "default";
+static int conf_swap_interval;
+static bool conf_swap_interval_set;
 
 const char* ltw_base_dir(void) {
     const char *base = getenv("LTW_BASE_DIR");
@@ -47,7 +49,16 @@ static void conf_write_default(const char *path, bool telemetry) {
     fclose(f);
 }
 
+static int conf_parse_int(const char *value, int fallback) {
+    char *end = NULL;
+    long parsed = strtol(value, &end, 10);
+    if(end == value || parsed < -1 || parsed > 4) return fallback;
+    return (int) parsed;
+}
+
 void ltw_conf_load(void) {
+    conf_swap_interval_set = false;
+    conf_swap_interval = -1;
     char path[512];
     snprintf(path, sizeof(path), "%s/ltw.conf", ltw_base_dir());
     FILE *f = fopen(path, "r");
@@ -77,6 +88,9 @@ void ltw_conf_load(void) {
         if(strcmp(key, "telemetry") == 0) {
             conf_telemetry = parse_bool(value);
             telemetry_seen = true;
+        } else if(strcmp(key, "swap_interval") == 0) {
+            conf_swap_interval = conf_parse_int(value, -1);
+            conf_swap_interval_set = true;
         }
     }
     fclose(f);
@@ -88,6 +102,13 @@ void ltw_conf_load(void) {
 
 bool ltw_conf_telemetry(void) {
     return conf_telemetry;
+}
+
+int ltw_conf_swap_interval(void) {
+    if(conf_swap_interval_set) return conf_swap_interval;
+    const char *env = getenv("LTW_SWAP_INTERVAL");
+    if(env != NULL && *env != 0) return conf_parse_int(env, 0);
+    return 0;
 }
 
 const char* ltw_conf_source(void) {

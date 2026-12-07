@@ -22,6 +22,22 @@ EGLBoolean (*host_eglMakeCurrent) (EGLDisplay dpy, EGLSurface draw, EGLSurface r
 EGLBoolean (*host_eglSwapBuffers) (EGLDisplay dpy, EGLSurface surface);
 EGLBoolean (*host_eglSwapInterval) (EGLDisplay dpy, EGLint interval);
 
+#define LTW_SWAP_INTERVAL_UNRESOLVED (-2)
+static int ltw_forced_swap_interval = LTW_SWAP_INTERVAL_UNRESOLVED;
+
+static int ltw_resolve_swap_interval(void) {
+    ltw_conf_load();
+    return ltw_conf_swap_interval();
+}
+
+EGLBoolean eglSwapInterval(EGLDisplay dpy, EGLint interval) {
+    if(ltw_forced_swap_interval == LTW_SWAP_INTERVAL_UNRESOLVED) {
+        ltw_forced_swap_interval = ltw_resolve_swap_interval();
+    }
+    EGLint applied = ltw_forced_swap_interval >= 0 ? ltw_forced_swap_interval : interval;
+    return host_eglSwapInterval(dpy, applied);
+}
+
 void init_egl() {
     context_map = alloc_intmap();
     host_eglCreateContext = (EGLContext (*)(EGLDisplay, EGLConfig, EGLContext,
@@ -31,6 +47,11 @@ void init_egl() {
     host_eglMakeCurrent = (EGLBoolean (*)(EGLDisplay, EGLSurface, EGLSurface,
                                           EGLContext)) host_eglGetProcAddress("eglMakeCurrent");
     host_eglSwapBuffers = (EGLBoolean (*)(EGLDisplay, EGLSurface)) host_eglGetProcAddress("eglSwapBuffers");
+    host_eglSwapInterval = (EGLBoolean (*)(EGLDisplay, EGLint)) host_eglGetProcAddress("eglSwapInterval");
+    if(host_eglSwapInterval == NULL) {
+        printf("LTWInit: failed to load host eglSwapInterval\n");
+        abort();
+    }
 }
 
 static void ltw_telemetry_frame_hook(void) {
@@ -330,5 +351,8 @@ EGLBoolean eglMakeCurrent (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGL
         tw_context->context_rdy = true;
     }
     current_context = tw_context;
+    if(ltw_forced_swap_interval != LTW_SWAP_INTERVAL_UNRESOLVED && ltw_forced_swap_interval >= 0) {
+        host_eglSwapInterval(dpy, ltw_forced_swap_interval);
+    }
     return EGL_TRUE;
 }

@@ -13,6 +13,7 @@
 INTERNAL const char* ltw_base_dir(void);
 INTERNAL void ltw_conf_load(void);
 INTERNAL bool ltw_conf_telemetry(void);
+INTERNAL int ltw_conf_swap_interval(void);
 INTERNAL const char* ltw_conf_source(void);
 
 #endif //LTW_CONFIG_H

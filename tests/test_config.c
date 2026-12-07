@@ -180,6 +180,66 @@ static void test_parser_robust_to_weird_lines(void) {
     remove_base(base);
 }
 
+static void test_swap_interval_default_uncapped(void) {
+    const char *base = "/tmp/ltw_conf_test8";
+    remove_base(base);
+    mkdir(base, 0755);
+    write_conf(base, "telemetry=0\n");
+    unsetenv("LTW_SWAP_INTERVAL");
+    setenv("LTW_BASE_DIR", base, 1);
+    ltw_conf_load();
+    CHECK(ltw_conf_swap_interval() == 0, "conf: swap_interval defaults to 0 (uncapped)");
+    remove_base(base);
+}
+
+static void test_swap_interval_from_file(void) {
+    const char *base = "/tmp/ltw_conf_test9";
+    remove_base(base);
+    mkdir(base, 0755);
+    write_conf(base, "telemetry=0\nswap_interval=1\n");
+    setenv("LTW_SWAP_INTERVAL", "0", 1);
+    setenv("LTW_BASE_DIR", base, 1);
+    ltw_conf_load();
+    CHECK(ltw_conf_swap_interval() == 1, "conf: file swap_interval=1 wins over env");
+    remove_base(base);
+}
+
+static void test_swap_interval_from_env(void) {
+    const char *base = "/tmp/ltw_conf_test10";
+    remove_base(base);
+    mkdir(base, 0755);
+    write_conf(base, "telemetry=0\n");
+    setenv("LTW_SWAP_INTERVAL", "2", 1);
+    setenv("LTW_BASE_DIR", base, 1);
+    ltw_conf_load();
+    CHECK(ltw_conf_swap_interval() == 2, "conf: env LTW_SWAP_INTERVAL used when file silent");
+    remove_base(base);
+}
+
+static void test_swap_interval_passthrough(void) {
+    const char *base = "/tmp/ltw_conf_test11";
+    remove_base(base);
+    mkdir(base, 0755);
+    write_conf(base, "telemetry=0\nswap_interval=-1\n");
+    unsetenv("LTW_SWAP_INTERVAL");
+    setenv("LTW_BASE_DIR", base, 1);
+    ltw_conf_load();
+    CHECK(ltw_conf_swap_interval() == -1, "conf: swap_interval=-1 passes through to driver/app");
+    remove_base(base);
+}
+
+static void test_swap_interval_invalid_ignored(void) {
+    const char *base = "/tmp/ltw_conf_test12";
+    remove_base(base);
+    mkdir(base, 0755);
+    write_conf(base, "telemetry=0\nswap_interval=banana\n");
+    unsetenv("LTW_SWAP_INTERVAL");
+    setenv("LTW_BASE_DIR", base, 1);
+    ltw_conf_load();
+    CHECK(ltw_conf_swap_interval() == -1, "conf: invalid swap_interval falls back to passthrough");
+    remove_base(base);
+}
+
 int main(void) {
     test_file_wins_over_env();
     test_file_enables();
@@ -189,6 +249,11 @@ int main(void) {
     test_empty_file_preserved();
     test_readonly_file_preserved();
     test_parser_robust_to_weird_lines();
+    test_swap_interval_default_uncapped();
+    test_swap_interval_from_file();
+    test_swap_interval_from_env();
+    test_swap_interval_passthrough();
+    test_swap_interval_invalid_ignored();
     if(failures) {
         printf("%d config test(s) failed\n", failures);
         return 1;
