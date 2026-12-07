@@ -19,6 +19,18 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
+      - name: Set up Rust (for ltwui UI crate)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ltw/src/main/rust/ltwperf
+            renderer-plugin/src/main/rust/ltwui
+
       - name: Install pinned NDK and CMake
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
