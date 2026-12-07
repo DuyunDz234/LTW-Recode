@@ -14,8 +14,7 @@ jobs:
 
       - name: Install Rust toolchain (pinned)
         run: |
-          rustup toolchain install 1.100.0 --component rustfmt,clippy
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup toolchain install 1.100.0 --component rustfmt,clippy --target aarch64-linux-android,armv7-linux-androideabi
 
       - name: Format
         working-directory: ltw/src/main/rust
