@@ -10,6 +10,7 @@
 #include "libraryinternal.h"
 #include "GL/gl.h"
 #include "conversion.h"
+#include "ltwperf.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -492,6 +493,10 @@ INTERNAL void convert_texture2d(GLenum type, GLenum format, GLuint width, GLuint
     // TODO: literally everything else, too...
     if(type == GL_UNSIGNED_BYTE && outtype == GL_UNSIGNED_BYTE) {
         if(color_channels_out == 4) {
+            if(ltwperf_convert_ubyte(data, unpack_row_length, height, width, *outdata, swizzle,
+                                     color_channels_in, (uint32_t) state->alignment)) {
+                return;
+            }
             switch(color_channels_in) {
                 case 3:
                     convert_GLubyte_3_to_GLubyte_4(unpack_row_length, height, data, *outdata, width, swizzle);

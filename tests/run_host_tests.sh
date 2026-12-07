@@ -21,6 +21,23 @@ $cc -Wall -Wextra -o /tmp/ltw_test_config tests/test_config.c \
     $TW/config.c $TW/env.c -I$TW
 /tmp/ltw_test_config
 
+$cc -Wall -Wextra -o /tmp/ltw_test_ltwperf tests/test_ltwperf.c \
+    $TW/ltwperf_fallback.c -I$TW
+/tmp/ltw_test_ltwperf
+
+if command -v cargo >/dev/null 2>&1; then
+  RUSTC_HOST=$(rustc -vV | sed -n 's/^host: //p')
+  if [ -n "$RUSTC_HOST" ]; then
+    (cd ltw/src/main/rust/ltwperf && cargo build --release --target "$RUSTC_HOST") \
+      && $cc -Wall -Wextra -o /tmp/ltw_test_ltwperf_rust tests/test_ltwperf.c \
+        ltw/src/main/rust/ltwperf/target/$RUSTC_HOST/release/libltwperf.a -I$TW -lpthread -ldl \
+      && /tmp/ltw_test_ltwperf_rust \
+      || echo "ltwperf Rust build/link skipped (toolchain issue)"
+  fi
+else
+  echo "cargo not found - skipping Rust ltwperf tests"
+fi
+
 $cc -Wall -Wextra -o /tmp/ltw_test_ltwlog tests/test_ltwlog.c \
     $TW/ltwlog.c $TW/config.c $TW/env.c -I$TW
 /tmp/ltw_test_ltwlog

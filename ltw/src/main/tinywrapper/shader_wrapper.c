@@ -11,15 +11,30 @@
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+#include <stdint.h>
 #include "string_utils.h"
 #include "egl.h"
 #include "proc.h"
 #include "stats.h"
 #include "telemetry_writer.h"
+#include "ltwperf.h"
+#include "env.h"
+
+#define PATCH_CACHE_SIZE 4
+
+static bool shader_cache_disabled;
+
+__attribute__((constructor)) static void shader_wrapper_init_env() {
+    shader_cache_disabled = env_istrue("LTW_NO_SHADER_CACHE");
+}
 
 typedef struct {
     GLenum shader_type;
     const GLchar* source;
+    bool source_owned;
+    uint64_t patch_cache[PATCH_CACHE_SIZE];
+    GLuint patch_cache_shader[PATCH_CACHE_SIZE];
+    uint32_t patch_cache_next;
 } shader_info_t;
 
 typedef struct {
@@ -95,6 +110,40 @@ static void insert_fragout_pos(char* source, int* size, const char* name, GLuint
     gl4es_inplace_replace_simple(source, size, src_string, dst_string);
 }
 
+static uint64_t colorbindings_hash(program_info_t* program_info) {
+    uint64_t hash = LTWPERF_FNV_SEED;
+    for(GLuint i = 0; i < MAX_DRAWBUFFERS; i++) {
+        const char* colorbind = program_info->colorbindings[i];
+        hash = ltwperf_fnv1a(&i, sizeof(i), hash);
+        if(colorbind != NULL) {
+            hash = ltwperf_fnv1a(colorbind, strlen(colorbind) + 1, hash);
+        }
+    }
+    return hash;
+}
+
+static GLuint shader_patch_cache_get(shader_info_t* shader, uint64_t hash) {
+    for(uint32_t i = 0; i < PATCH_CACHE_SIZE; i++) {
+        if(shader->patch_cache_shader[i] != 0 && shader->patch_cache[i] == hash) {
+            return shader->patch_cache_shader[i];
+        }
+    }
+    return 0;
+}
+
+static void shader_patch_cache_put(shader_info_t* shader, uint64_t hash, GLuint patched_shader) {
+    for(uint32_t i = 0; i < PATCH_CACHE_SIZE; i++) {
+        if(shader->patch_cache[i] == hash) {
+            shader->patch_cache_shader[i] = patched_shader;
+            return;
+        }
+    }
+    uint32_t slot = shader->patch_cache_next % PATCH_CACHE_SIZE;
+    shader->patch_cache_next++;
+    shader->patch_cache[slot] = hash;
+    shader->patch_cache_shader[slot] = patched_shader;
+}
+
 void glLinkProgram(GLuint program) {
     if(!current_context) return;
     program_info_t* program_info = unordered_map_get(current_context->program_map, (void*)program);
@@ -106,6 +155,16 @@ void glLinkProgram(GLuint program) {
     if(shader == NULL) {
         printf("LTWShdrWp: failed to patch frag data location due to missing shader info\n");
         goto fallthrough;
+    }
+    uint64_t bindings_hash = colorbindings_hash(program_info);
+    if(!shader_cache_disabled) {
+        GLuint cached_shader = shader_patch_cache_get(shader, bindings_hash);
+        if(cached_shader != 0) {
+            es3_functions.glDetachShader(program, program_info->frag_shader);
+            es3_functions.glAttachShader(program, cached_shader);
+            es3_functions.glLinkProgram(program);
+            return;
+        }
     }
     int nsrc_size = (int)(strlen(shader->source) + 1);
     char* new_source = malloc(nsrc_size);
@@ -152,6 +211,13 @@ void glLinkProgram(GLuint program) {
         printf("LTWShdrWp: failed to compile patched fragment shader, using default. Log:\n\n%s\n\nShader content:\n\n%s\n\n", log, const_source);
         goto fallthrough;
     }
+    if(!shader_cache_disabled) {
+        shader_patch_cache_put(shader, bindings_hash, patched_shader);
+        es3_functions.glDetachShader(program, program_info->frag_shader);
+        es3_functions.glAttachShader(program, patched_shader);
+        es3_functions.glLinkProgram(program);
+        return;
+    }
     es3_functions.glDetachShader(program, program_info->frag_shader);
     es3_functions.glAttachShader(program, patched_shader);
     es3_functions.glLinkProgram(program);
@@ -180,7 +246,12 @@ void glDeleteShader(GLuint shader) {
     es3_functions.glDeleteShader(shader);
     shader_info_t * old_shaderinfo = unordered_map_remove(current_context->shader_map, (void*)shader);
     if(old_shaderinfo == NULL) return;
-    if(old_shaderinfo->source != NULL) free((void*)old_shaderinfo->source);
+    for(uint32_t i = 0; i < PATCH_CACHE_SIZE; i++) {
+        if(old_shaderinfo->patch_cache_shader[i] != 0) {
+            es3_functions.glDeleteShader(old_shaderinfo->patch_cache_shader[i]);
+        }
+    }
+    if(old_shaderinfo->source != NULL && old_shaderinfo->source_owned) free((void*)old_shaderinfo->source);
     free(old_shaderinfo);
 }
 
@@ -198,14 +269,35 @@ void glShaderSource(GLuint shader, GLsizei count, const GLchar *const*string, co
         printf("LTWShdrWp: failed to concatenate source of shader %u\n", shader);
         return;
     }
-    GLchar* new_source = optimize_shader(target_string, shader_info->shader_type, 460, current_context->shader_version);
-    if(shader_info->source != NULL) free((void*)shader_info->source);
+    GLchar* new_source = NULL;
+    bool newly_owned = false;
+    uint64_t conv_key = 0;
+    const char* cached_source = NULL;
+    if(!shader_cache_disabled) {
+        conv_key = ltwperf_fnv1a(target_string, strlen(target_string), LTWPERF_FNV_SEED);
+        conv_key = ltwperf_fnv1a(&shader_info->shader_type, sizeof(shader_info->shader_type), conv_key);
+        GLint version = current_context->shader_version;
+        conv_key = ltwperf_fnv1a(&version, sizeof(version), conv_key);
+        cached_source = ltwperf_shader_cache_get(conv_key);
+    }
+    if(cached_source != NULL) {
+        new_source = (GLchar*) cached_source;
+        newly_owned = false;
+    }else {
+        new_source = optimize_shader(target_string, shader_info->shader_type, 460, current_context->shader_version);
+        newly_owned = new_source != NULL;
+        if(!shader_cache_disabled && new_source != NULL) {
+            ltwperf_shader_cache_put(conv_key, new_source, strlen(new_source) + 1);
+        }
+    }
+    if(shader_info->source != NULL && shader_info->source_owned) free((void*)shader_info->source);
     if(!new_source) {
         printf("LTWShdrWp: failed to convert&optimize shader %u, skipping\n", shader);
         goto end;
     } else {
        // printf("\n\n\nShader Result\n%s\n\n\n", new_source);
         shader_info->source = new_source;
+        shader_info->source_owned = newly_owned;
     }
     es3_functions.glShaderSource(shader, 1, &shader_info->source, 0);
     end:
