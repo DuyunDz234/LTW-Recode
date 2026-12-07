@@ -11,6 +11,7 @@ use std::os::raw::c_char;
 pub mod env;
 pub mod intmap;
 pub mod string_utils;
+pub mod texcache;
 
 pub const VERSION: &str = concat!("rust-ltw ", env!("CARGO_PKG_VERSION"));
 
