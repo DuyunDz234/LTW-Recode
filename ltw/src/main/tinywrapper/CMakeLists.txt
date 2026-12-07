@@ -56,7 +56,6 @@ add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c glformats.c l
 set_target_properties(ltw PROPERTIES OUTPUT_NAME rustltw)
 add_dependencies(ltw ltw_rust_build)
 include_directories("${CMAKE_SOURCE_DIR}")
-add_subdirectory(unordered_map)
 add_subdirectory(vgpu_shaderconv)
 add_subdirectory(glsl_optimizer)
 
@@ -86,7 +85,7 @@ if(GIT_FOUND)
 	endif()
 endif()
 
-target_link_libraries(ltw ltw_rust unordered_map vgpu_shaderconv glsl_optimizer)
+target_link_libraries(ltw ltw_rust vgpu_shaderconv glsl_optimizer)
 if(ANDROID)
 	target_link_libraries(ltw log)
 else()

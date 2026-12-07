@@ -12,3 +12,10 @@ gcc -I ltw/src/main/tinywrapper \
     -o /tmp/ltw_oracle_string 2>/dev/null
 /tmp/ltw_oracle_string < tools/oracle/string_utils_cases.txt > "$FIX/string_utils.golden"
 echo "golden regenerated: $FIX/string_utils.golden ($(wc -l < "$FIX/string_utils.golden") lines)"
+gcc -I ltw/src/main/tinywrapper -I ltw/src/main/tinywrapper/unordered_map \
+    tools/oracle/intmap_oracle.c \
+    ltw/src/main/tinywrapper/unordered_map/unordered_map.c \
+    ltw/src/main/tinywrapper/unordered_map/int_hash.c \
+    -o /tmp/ltw_oracle_intmap 2>/dev/null
+/tmp/ltw_oracle_intmap < tools/oracle/intmap_cases.txt > "$FIX/intmap.golden"
+echo "golden regenerated: $FIX/intmap.golden ($(wc -l < "$FIX/intmap.golden") lines)"
