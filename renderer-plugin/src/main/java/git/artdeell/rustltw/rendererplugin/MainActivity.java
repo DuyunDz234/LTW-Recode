@@ -1,4 +1,4 @@
-package git.artdeell.ltw.rendererplugin;
+package git.artdeell.rustltw.rendererplugin;
 
 import android.app.Activity;
 import android.os.Bundle;

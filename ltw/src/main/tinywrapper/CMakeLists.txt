@@ -22,6 +22,7 @@ endif()
 find_package(Git QUIET)
 
 add_library(ltw SHARED basevertex.c blending.c egl.c framebuffer.c env.c glformats.c license_notice.c main.c multidraw.c of_buffer_copier.c proc.c query.c shader_wrapper.c stats.c streamring.c string_utils.c stubs.c texcache.c unpack.c vertexattrib.c)
+set_target_properties(ltw PROPERTIES OUTPUT_NAME rustltw)
 include_directories("${CMAKE_SOURCE_DIR}")
 add_subdirectory(unordered_map)
 add_subdirectory(vgpu_shaderconv)

@@ -8,19 +8,19 @@ def ltwKeyAlias = System.getenv("LTW_KEY_ALIAS")
 def ltwKeyPassword = System.getenv("LTW_KEY_PASSWORD")
 
 android {
-    namespace 'git.artdeell.ltw.rendererplugin'
+    namespace 'git.artdeell.rustltw.rendererplugin'
     compileSdk 33
 
     defaultConfig {
-        applicationId "git.artdeell.ltw.rendererplugin"
+        applicationId "git.artdeell.rustltw.rendererplugin"
         minSdk 21
         targetSdk 33
         versionCode 1
         versionName "1.0"
 
         manifestPlaceholders += [
-                des      : "LTW Renderer",
-                renderer : "LTW:libltw.so:/libltw.so",
+                des      : "Rust-LTW Renderer",
+                renderer : "Rust-LTW:librustltw.so:/librustltw.so",
                 boatEnv  : "LIBGL_ES=3:POJAV_RENDERER=opengles3_ltw:MESA_GL_VERSION_OVERRIDE=4.6",
                 pojavEnv : "LIBGL_ES=3:POJAV_RENDERER=opengles3_ltw:MESA_GL_VERSION_OVERRIDE=4.6",
                 minMCVer : "1.17",

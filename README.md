@@ -13,9 +13,10 @@ An installable test APK (demo app) can be built with `./gradlew :wrapper:assembl
 
 A renderer plugin APK for launchers (ZalithLauncher 2, FCL, Zenith and other
 FCL/Pojav-based launchers) can be built with `./gradlew :renderer-plugin:assembleRelease`.
-Install the APK; the launcher then lists `LTW Renderer` in its renderer settings.
+Install the APK; the launcher then lists `Rust-LTW Renderer` in its renderer settings.
 The plugin registers itself through the `fclPlugin_V2` / `fclPlugin` manifest
-metadata and ships `libltw.so` for all four ABIs.
+metadata and ships `librustltw.so` for all four ABIs. This fork ports the
+implementation to Rust; upstream C project is MojoLauncher/LTW (artDev et al.).
 
 #### Release signing (CI)
 
@@ -35,7 +36,7 @@ cmake -S . -B build
 cmake --build build
 ```
 
-`libltw.so` will be available in the `build` directory.
+`librustltw.so` will be available in the `build` directory.
 
 ### macOS/iOS
 
@@ -48,7 +49,7 @@ Unsupported and no plans for now, though, it's possible in theory.
 ## Usage
 
 LTW wraps the system (or user-specified, see the `LIBGL_EGL` env variable) EGL library and intercepts `eglGetProcAddress`. The application must use this function provider to resolve OpenGL functions.  
-In this case you can just load `libltw.so` instead of `libEGL.so`.
+In this case you can just load `librustltw.so` instead of `libEGL.so`.
 
 LTW does not support context wrapping yet, so you must create an OpenGL ES context. Then it's possible to use Core profile functions as usual.
 

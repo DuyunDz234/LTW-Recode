@@ -46,7 +46,7 @@ jobs:
       - name: Rename APK
         run: |
           cp wrapper/build/outputs/apk/release/wrapper-release.apk LTW-release.apk
-          cp renderer-plugin/build/outputs/apk/release/renderer-plugin-release.apk LTW-RendererPlugin-release.apk
+          cp renderer-plugin/build/outputs/apk/release/renderer-plugin-release.apk Rust-LTW-RendererPlugin-release.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -65,6 +65,6 @@ jobs:
       - name: Upload renderer plugin APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LTW-RendererPlugin-APK
-          path: LTW-RendererPlugin-release.apk
+          name: Rust-LTW-RendererPlugin-APK
+          path: Rust-LTW-RendererPlugin-release.apk
           if-no-files-found: error
