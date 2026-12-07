@@ -5,6 +5,18 @@ phải build được; hành vi đổi và port tách commit riêng; đo trướ
 
 ## 0. Quyết định đã chốt (theo duyệt ANALYSIS + trả lời chủ repo)
 
+Amendment duyệt lần 2 (2024, commit này):
+- **Baseline trước khi port**: build bản C hiện tại, chủ repo chạy benchmark trên thiết
+  bị ARM thật, kết quả ghi vào `BENCH.md`. Phase 0 tạo BENCH.md + template; Bước 5 KHÔNG
+  bắt đầu nếu thiếu baseline.
+- **armv7**: MojoLauncher còn hỗ trợ arm32 (`NativesExtractor.java:48`: `ARCH_ARM →
+  armeabi-v7a`) → giữ armv7. NEON intrinsics Rust cho aarch32 stable từ Rust 1.61 → port
+  thẳng sang Rust; nếu diff-test armv7 lệch bit, giữ module pixel ở C cho armv7 qua
+  `#[cfg(not(target_arch = "aarch64"))]`-style tách (C giữ NEON `-mfpu=neon` như cũ).
+- **Cài song song: bỏ giả định.** Quy trình test §5.1 "gỡ một, cài một".
+- **FFI glsl_optimizer: 1 wrapper cấp phát duy nhất** — `optimizer_alloc`/`optimizer_free`
+  bằng allocator C; Rust không bao giờ free chuỗi do C tạo; test wrapper ở phase 11.
+
 | Hạng mục | Quyết định |
 |---|---|
 | glsl_optimizer | Không port. Link lại như cũ, gọi `optimize_shader()` qua FFI |
@@ -65,7 +77,7 @@ thật (kể cả bug, trừ mục 8.2 đã duyệt sửa); (2) port Rust; (3) t
 
 | # | Phase | Module | Ghi chú |
 |---|---|---|---|
-| 0 | Scaffold | rust/ crate, CI cargo job, shim khung | librustltw.so build được, chưa chứa logic |
+| 0 | Scaffold | rust/ crate, CI cargo job, shim khung, **baseline C**: build lib C, tag `c-baseline`, tạo `BENCH.md` template | librustltw.so build được, chưa chứa logic; BENCH.md chờ số thiết bị thật |
 | 1 | Lá thuần | env, string_utils, license_notice | diff-test printf/parse env |
 | 2 | Map | unordered_map → hashbrown | stress test so kết quả get/put/remove với oracle C |
 | 3 | Cache | texcache | key enum→texture giữ nguyên |
@@ -113,9 +125,38 @@ Số liệu parity phải báo: `N inputs compared, M differences` — không gi
 
 ## 5. Tối ưu (Bước 5) — đo trước, sau sau
 
-Baseline: BENCH.md ghi trước phase tối ưu, trên thiết bị ARM của chủ repo, cùng scene MC,
-bật `LTW_STATS=1` (FPS, frame-time min/avg/max, draw/upload/ring counters) + profiler hệ
-thống nếu có. Mỗi tối ưu commit riêng với bảng trước/sau; không cải thiện đo được → revert.
+### 5.1. Quy trình test thiết bị (không cài song song)
+
+Hai APK cùng `rendererId=opengles3_ltw` có thể xung đột khi cùng cài — KHÔNG giả định
+chạy được. Quy trình so sánh hai chiều:
+
+1. Nếu LTW gốc đang cài: chạy scene chuẩn, ghi baseline (mục 5.2).
+2. **Gỡ LTW gốc** (Settings → Apps → gỡ plugin LTW gốc).
+3. Cài `Rust-LTW-RendererPlugin-release.apk`; mở app plugin 1 lần để launcher quét.
+4. Kiểm tra launcher chọn đúng plugin: settings renderer phải hiện mục tên **Rust-LTW**
+   (displayName từ metadata); chọn nó. Xác nhận bằng logcat khi vào game:
+   `adb logcat | grep -iE 'rustltw|Rust-LTW'` — shim Rust in dòng khởi tạo riêng
+   (`Rust-LTW init`), bản C không in dòng này. Nếu settings còn 2 mục trùng tên LTW →
+   plugin cũ chưa gỡ sạch.
+5. Chạy scene chuẩn, ghi BENCH.md (cột Rust-LTW).
+6. So ngược: gỡ Rust-LTW, cài lại LTW gốc, chạy cùng scene → xác nhận cả hai hướng hoạt
+   động và số không nhiễu từ plugin còn lại.
+
+RendererId tạm giữ `opengles3_ltw` (hardcode MojoLauncher); switch `opengles3_rustltw`
+chỉ khi launcher cập nhật (1 dòng Renderers.java + 1 metadata).
+
+### 5.2. Baseline & quy tắc đo
+
+- **Bắt buộc có baseline bản C trước khi tối ưu.** Phase 0 build bản C hiện tại, commit
+  tag `c-baseline` trên commit tương ứng; chủ repo chạy trên thiết bị ARM thật, số liệu
+  ghi vào `docs/rust-port/BENCH.md` (template do phase 0 tạo).
+- Scene chuẩn: 1 world mới cố định (seed ghi lại), cùng thời điểm trong game, cùng render
+  distance; mỗi lần đo ≥ 60s, ghi 3 lần chạy lấy trung vị.
+- Chỉ số: FPS (avg/min), frame-time min/avg/max (`LTW_STATS=1`), draw calls, texture
+  uploads, ring allocs/waits/fallbacks, RAM (adb dumpsys meminfo), thời gian compile shader
+  tổng khi load world (logcat timestamp từ lần gọi glShaderSource đầu đến lần link cuối).
+- Bước 5 KHÔNG bắt đầu nếu thiếu baseline. Mỗi tối ưu: bảng trước/sau trong commit;
+  không cải thiện đo được → revert.
 
 Backlog (từ ANALYSIS §4, thứ tự kỳ vọng ROI):
 1. Cache biên dịch shader: key = hash(source + type + target version) → kết quả
@@ -139,13 +180,13 @@ Backlog (từ ANALYSIS §4, thứ tự kỳ vọng ROI):
 
 ## 7. Rủi ro & mở
 
-- Hai APK cùng rendererId `opengles3_ltw` cài song song: launcher có thể liệt kê trùng/
-  chọn nhầm plugin. Cần chủ repo test thật; switch sang `opengles3_rustltw` là 1 dòng +
-  1 file metadata khi sẵn sàng.
-- armv7: NEON cho glformats phải giữ hành vi bit-exact với scalar; diff-test 32-bit không
-  chạy trên host — chỉ test aarch64 host + QEMU nếu cần.
-- glsl_optimizer gọi từ Rust qua FFI vẫn dùng malloc/free của C (pointer char* trả về) —
-  wrapper Rust phải free đúng bằng cùng allocator; dùng cùng libc allocator, không đổi.
+- Không cài song song (mục 5.1): mọi so sánh qua quy trình gỡ/cài hai chiều.
+- armv7: NEON Rust aarch32 stable từ 1.61; nếu diff-test 32-bit lệch bit → giữ module
+  pixel ở C cho armv7 qua cfg (C giữ `-mfpu=neon` như cũ). 32-bit không test được trên
+  host — QEMU user-mode nếu cần.
+- glsl_optimizer FFI: một wrapper duy nhất sở hữu vòng đời chuỗi — C cấp phát, Rust chỉ
+  đọc; giải phóng qua cùng allocator C qua hàm `optimizer_free` wrapper (test ở phase 11).
+  Rust không free chuỗi C bằng allocator Rust, và ngược lại.
 - Không test trên thiết bị thật trong sandbox: tích hợp launch-side do chủ repo chạy.
 
 ## 8. Điều kiện dừng/hỏi
