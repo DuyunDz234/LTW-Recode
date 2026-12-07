@@ -17,6 +17,7 @@ def rustAbis = [
 android {
     namespace 'git.artdeell.ltw.rendererplugin'
     compileSdk 33
+    ndkVersion '28.2.13676358'
 
     sourceSets {
         main {
