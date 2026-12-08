@@ -22,6 +22,10 @@ EGLBoolean (*host_eglMakeCurrent) (EGLDisplay dpy, EGLSurface draw, EGLSurface r
 EGLBoolean (*host_eglSwapBuffers) (EGLDisplay dpy, EGLSurface surface);
 EGLBoolean (*host_eglSwapInterval) (EGLDisplay dpy, EGLint interval);
 
+#ifndef GL_TIME_ELAPSED
+#define GL_TIME_ELAPSED 0x88BF
+#endif
+
 #define LTW_SWAP_INTERVAL_UNRESOLVED (-2)
 static int ltw_forced_swap_interval = LTW_SWAP_INTERVAL_UNRESOLVED;
 
