@@ -7,7 +7,11 @@
 #include "unordered_map/int_hash.h"
 #include "string_utils.h"
 #include "env.h"
+#include "stats.h"
+#include "telemetry_writer.h"
+#include "config.h"
 #include <string.h>
+#include <time.h>
 
 thread_local context_t *current_context;
 unordered_map* context_map;
@@ -15,6 +19,30 @@ unordered_map* context_map;
 EGLContext (*host_eglCreateContext)(EGLDisplay dpy, EGLConfig config, EGLContext share_context, const EGLint *attrib_list);
 EGLBoolean (*host_eglDestroyContext)(EGLDisplay dpy, EGLContext ctx);
 EGLBoolean (*host_eglMakeCurrent) (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx);
+EGLBoolean (*host_eglSwapBuffers) (EGLDisplay dpy, EGLSurface surface);
+EGLBoolean (*host_eglSwapInterval) (EGLDisplay dpy, EGLint interval);
+
+#ifndef GL_TIME_ELAPSED
+#define GL_TIME_ELAPSED 0x88BF
+#endif
+
+#define LTW_SWAP_INTERVAL_UNRESOLVED (-2)
+static int ltw_forced_swap_interval = LTW_SWAP_INTERVAL_UNRESOLVED;
+
+static void ltw_gpu_timing_hook(void);
+
+static int ltw_resolve_swap_interval(void) {
+    ltw_conf_load();
+    return ltw_conf_swap_interval();
+}
+
+EGLBoolean eglSwapInterval(EGLDisplay dpy, EGLint interval) {
+    if(ltw_forced_swap_interval == LTW_SWAP_INTERVAL_UNRESOLVED) {
+        ltw_forced_swap_interval = ltw_resolve_swap_interval();
+    }
+    EGLint applied = ltw_forced_swap_interval >= 0 ? ltw_forced_swap_interval : interval;
+    return host_eglSwapInterval(dpy, applied);
+}
 
 void init_egl() {
     context_map = alloc_intmap();
@@ -24,6 +52,103 @@ void init_egl() {
             "eglDestroyContext");
     host_eglMakeCurrent = (EGLBoolean (*)(EGLDisplay, EGLSurface, EGLSurface,
                                           EGLContext)) host_eglGetProcAddress("eglMakeCurrent");
+    host_eglSwapBuffers = (EGLBoolean (*)(EGLDisplay, EGLSurface)) host_eglGetProcAddress("eglSwapBuffers");
+    host_eglSwapInterval = (EGLBoolean (*)(EGLDisplay, EGLint)) host_eglGetProcAddress("eglSwapInterval");
+    if(host_eglSwapInterval == NULL) {
+        printf("LTWInit: failed to load host eglSwapInterval\n");
+        abort();
+    }
+}
+
+static void ltw_telemetry_frame_hook(void) {
+    static uint64_t last_swap_ns;
+    struct timespec t0, t1, now;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    uint64_t now_ns = (uint64_t) now.tv_sec * 1000000000ULL + (uint64_t) now.tv_nsec;
+    if(last_swap_ns != 0) {
+        uint64_t dt_ns = now_ns - last_swap_ns;
+        if(dt_ns > 0) {
+            uint32_t frame_us = dt_ns > 0xFFFFFFFFULL ? 0xFFFFFFFFULL : (uint32_t) (dt_ns / 1000);
+            ltw_telemetry_record_frame(frame_us);
+        }
+    }
+    last_swap_ns = now_ns;
+    ltw_gpu_timing_hook();
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    uint64_t overhead = (uint64_t)(t1.tv_sec - t0.tv_sec) * 1000000000ULL +
+                        (uint64_t)(t1.tv_nsec - t0.tv_nsec);
+    ltw_telemetry_add_self_overhead((uint32_t) (overhead > 0xFFFFFFFFULL ? 0xFFFFFFFFULL : overhead));
+}
+
+#define LTW_GPU_QUERY_SLOTS 3
+static GLuint gpu_query_ring[LTW_GPU_QUERY_SLOTS];
+static int gpu_query_head;
+static int gpu_query_frames;
+static bool gpu_query_active;
+static bool gpu_query_ready;
+static bool gpu_timing_broken;
+static void* gpu_query_context;
+
+static void ltw_gpu_timing_hook(void) {
+    context_t *ctx = current_context;
+    if(ctx == NULL || !ctx->timer_query || gpu_timing_broken) return;
+    if(es3_functions.glGenQueries == NULL || es3_functions.glBeginQuery == NULL ||
+       es3_functions.glEndQuery == NULL || es3_functions.glGetQueryObjectuiv == NULL) return;
+    if(gpu_query_ready && gpu_query_context != (void*) ctx) return;
+    if(!gpu_query_ready) {
+        es3_functions.glGenQueries(LTW_GPU_QUERY_SLOTS, gpu_query_ring);
+        if(es3_functions.glGetError() != GL_NO_ERROR) {
+            gpu_timing_broken = true;
+            return;
+        }
+        gpu_query_ready = true;
+        gpu_query_context = (void*) ctx;
+    }
+    if(gpu_query_active) {
+        es3_functions.glEndQuery(GL_TIME_ELAPSED);
+        gpu_query_active = false;
+    }
+    if(gpu_query_frames >= LTW_GPU_QUERY_SLOTS) {
+        int old = (gpu_query_head + 1) % LTW_GPU_QUERY_SLOTS;
+        GLuint available = 0;
+        es3_functions.glGetQueryObjectuiv(gpu_query_ring[old], GL_QUERY_RESULT_AVAILABLE, &available);
+        if(es3_functions.glGetError() != GL_NO_ERROR) {
+            gpu_timing_broken = true;
+            return;
+        }
+        if(available) {
+            GLuint result_ns = 0;
+            es3_functions.glGetQueryObjectuiv(gpu_query_ring[old], GL_QUERY_RESULT, &result_ns);
+            es3_functions.glGetError();
+            ltw_stats_add_gpu_us((uint64_t) result_ns / 1000u);
+        }
+    }
+    es3_functions.glBeginQuery(GL_TIME_ELAPSED, gpu_query_ring[gpu_query_head]);
+    if(es3_functions.glGetError() != GL_NO_ERROR) {
+        gpu_timing_broken = true;
+        gpu_query_active = false;
+        return;
+    }
+    gpu_query_active = true;
+    gpu_query_head = (gpu_query_head + 1) % LTW_GPU_QUERY_SLOTS;
+    gpu_query_frames++;
+}
+
+EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+    EGLBoolean result = host_eglSwapBuffers(dpy, surface);
+    ltw_stream_rings_frame();
+    if(ltw_telemetry_active()) ltw_telemetry_frame_hook();
+    if(ltw_glerror_watch() && current_context) {
+        GLenum pending = es3_functions.glGetError();
+        for(int drained = 0; pending != GL_NO_ERROR && drained < 8; drained++) {
+            ltw_stats_gl_error(pending);
+            if(ltw_telemetry_active()) ltw_telemetry_add_event(LTW_EVENT_GL_ERROR, pending);
+            pending = es3_functions.glGetError();
+        }
+    }
+    ltw_stats_frame();
+    return result;
 }
 
 static bool init_context(context_t* tw_context) {
@@ -33,6 +158,16 @@ static bool init_context(context_t* tw_context) {
     if(!tw_context->framebuffer_map) goto fail_dealloc;
     tw_context->program_map = alloc_intmap_safe();
     if(!tw_context->program_map) goto fail_dealloc;
+    tw_context->texdesc_map = alloc_intmap_safe();
+    if(!tw_context->texdesc_map) goto fail_dealloc;
+    tw_context->texbind_map = alloc_intmap_safe();
+    if(!tw_context->texbind_map) goto fail_dealloc;
+    tw_context->vao_element_map = alloc_intmap_safe();
+    if(!tw_context->vao_element_map) goto fail_dealloc;
+    tw_context->current_vao = 0;
+    tw_context->element_cache_vao = ELEMENT_TRACKING_VAO_NONE;
+    tw_context->element_cache_value = 0;
+    tw_context->element_tracking = true;
     for(int i = 0; i < MAX_BOUND_BASEBUFFERS; i++) {
         unordered_map *map = alloc_intmap_safe();
         if(!map) goto fail_dealloc;
@@ -52,6 +187,12 @@ static bool init_context(context_t* tw_context) {
         unordered_map_free(tw_context->framebuffer_map);
     if(tw_context->program_map)
         unordered_map_free(tw_context->program_map);
+    if(tw_context->texdesc_map)
+        unordered_map_free(tw_context->texdesc_map);
+    if(tw_context->texbind_map)
+        unordered_map_free(tw_context->texbind_map);
+    if(tw_context->vao_element_map)
+        unordered_map_free(tw_context->vao_element_map);
     fail:
     return false;
 }
@@ -60,6 +201,9 @@ static void free_context(context_t* tw_context) {
     unordered_map_free(tw_context->shader_map);
     unordered_map_free(tw_context->program_map);
     unordered_map_free(tw_context->framebuffer_map);
+    unordered_map_free(tw_context->texdesc_map);
+    unordered_map_free(tw_context->texbind_map);
+    unordered_map_free(tw_context->vao_element_map);
     if(tw_context->extensions_string != NULL) free(tw_context->extensions_string);
     if(tw_context->nextras != 0 && tw_context->extra_extensions_array != NULL) {
         for(int i = 0; i < tw_context->nextras; i++) {
@@ -269,5 +413,8 @@ EGLBoolean eglMakeCurrent (EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGL
         tw_context->context_rdy = true;
     }
     current_context = tw_context;
+    if(ltw_forced_swap_interval != LTW_SWAP_INTERVAL_UNRESOLVED && ltw_forced_swap_interval >= 0) {
+        host_eglSwapInterval(dpy, ltw_forced_swap_interval);
+    }
     return EGL_TRUE;
 }

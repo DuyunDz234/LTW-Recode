@@ -3,3 +3,7 @@
 /shelf/
 /workspace.xml
 local.properties
+tools/__pycache__/
+ltw/src/main/rust/ltwperf/target/
+renderer-plugin/src/main/rust/ltwui/target/
+renderer-plugin/build/rust-target/

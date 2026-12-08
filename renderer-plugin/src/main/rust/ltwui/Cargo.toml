@@ -1,0 +1,19 @@
+[package]
+name = "ltwui"
+version = "1.0.0"
+edition = "2021"
+license = "LGPL-3.0"
+
+[lib]
+name = "ltwui"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+fontdue = "0.9"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
