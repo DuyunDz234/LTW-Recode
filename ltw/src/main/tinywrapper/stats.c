@@ -28,6 +28,7 @@ static atomic_ullong stats_drawbuffers_saved;
 static atomic_ullong stats_gl_errors;
 static atomic_ullong stats_shader_compiles;
 static atomic_ullong stats_shader_compile_ns;
+static atomic_ullong stats_gpu_us;
 static GLenum stats_gl_error_last;
 static int64_t stats_window_ns = STATS_DEFAULT_WINDOW_NS;
 static int64_t stats_window_start;
@@ -117,6 +118,11 @@ void ltw_stats_count_shader_compile(int64_t ns) {
     stats_shader_compile_ns += (uint64_t) ns;
 }
 
+void ltw_stats_add_gpu_us(uint64_t us) {
+    if(us == 0) return;
+    stats_gpu_us += us;
+}
+
 void ltw_stats_fill_counters(telemetry_counters_t *out) {
     memset(out, 0, sizeof(*out));
     out->draw_calls = stats_draws;
@@ -130,6 +136,7 @@ void ltw_stats_fill_counters(telemetry_counters_t *out) {
     out->gl_errors = stats_gl_errors;
     out->ring_waits = stats_ring_waits;
     out->ring_fallbacks = stats_ring_fallbacks;
+    out->gpu_us_total = stats_gpu_us;
 }
 
 static int64_t stats_now_ns(void) {

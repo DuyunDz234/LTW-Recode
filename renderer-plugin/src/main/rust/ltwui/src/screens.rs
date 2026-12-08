@@ -63,10 +63,18 @@ fn draw_label(app: &mut App, x: f32, y: f32, s: &str, px: f32, bold: bool, color
 pub fn draw_screen(app: &mut App) {
     let w = app.surface.w;
     let h = app.surface.h;
+    let top = app.inset_top;
+    let bottom = app.inset_bottom;
     draw_header(app);
     let header_px = app.dp(HEADER_H);
     let nav_px = app.dp(NAV_H);
-    let content = Rect::new(0, header_px, w, (h - header_px - nav_px).max(1));
+    let content_top = top + header_px;
+    let content = Rect::new(
+        0,
+        content_top,
+        w,
+        (h - top - header_px - nav_px - bottom).max(1),
+    );
     app.surface.push_clip(content);
     match app.tab {
         Tab::Overview => draw_overview(app),
@@ -77,7 +85,7 @@ pub fn draw_screen(app: &mut App) {
     }
     app.surface.pop_clip();
     draw_nav(app);
-    app.surface.fill_rect(0, h - nav_px, w, 1, STROKE_SOFT);
+    app.surface.fill_rect(0, h - bottom - nav_px, w, 1, STROKE_SOFT);
 }
 
 fn status_text(app: &App) -> (&'static str, Color) {
@@ -94,16 +102,17 @@ fn status_text(app: &App) -> (&'static str, Color) {
 
 fn draw_header(app: &mut App) {
     let w = app.surface.w;
+    let top = app.inset_top;
     let header_px = app.dp(HEADER_H);
-    app.surface.fill_rect(0, 0, w, header_px, BG0);
-    app.surface.fill_rect(0, header_px - 1, w, 1, STROKE_SOFT);
+    app.surface.fill_rect(0, top, w, header_px, BG0);
+    app.surface.fill_rect(0, top + header_px - 1, w, 1, STROKE_SOFT);
     let pad = app.dp(MARGIN);
     let title_px = app.dpf(17.0);
     let sub_px = app.dpf(11.5);
     let title_h = app.text.line_height(title_px, true);
     let sub_h = app.text.line_height(sub_px, false);
     let text_block = title_h + sub_h + app.dpf(3.0);
-    let baseline_y = (header_px as f32 - text_block) / 2.0;
+    let baseline_y = top as f32 + (header_px as f32 - text_block) / 2.0;
     draw_label(app, pad as f32, baseline_y, "LTW Renderer", title_px, true, TEXT);
     let (st, stc) = status_text(app);
     let dot_r = app.dpf(3.0);
@@ -123,7 +132,7 @@ fn draw_header(app: &mut App) {
     let chip_h = app.dpf(30.0);
     let mut chip_w = app.text.measure("Demo", chip_px, true) + app.dpf(24.0);
     let mut chip_x = w - pad - chip_w as i32;
-    let chip_y = (header_px as i32 - chip_h as i32) / 2;
+    let chip_y = top + (header_px as i32 - chip_h as i32) / 2;
     let demo_rect = Rect::new(chip_x, chip_y, chip_w as i32, chip_h as i32);
     if app.demo {
         app.surface.round_rect(demo_rect, chip_h / 2.0, PURPLE);
@@ -167,7 +176,7 @@ fn draw_nav(app: &mut App) {
     let w = app.surface.w;
     let h = app.surface.h;
     let nav_px = app.dp(NAV_H);
-    let y0 = h - nav_px;
+    let y0 = h - app.inset_bottom - nav_px;
     app.surface.fill_rect(0, y0 + 1, w, nav_px - 1, BG0);
     let item_w = w as f32 / TAB_COUNT as f32;
     let label_px = app.dpf(10.0);
@@ -271,7 +280,7 @@ impl Cursor {
     fn card_start(app: &App) -> Cursor {
         Cursor {
             x: app.dp(MARGIN) as f32,
-            y: app.dp(8) as f32,
+            y: app.content_top() + app.dpf(8.0) - app.scroll[app.tab.index()],
             w: (app.surface.w - 2 * app.dp(MARGIN)) as f32,
             margin: app.dp(MARGIN) as f32,
             gap: app.dp(CARD_GAP) as f32,
@@ -373,7 +382,7 @@ fn draw_overview(app: &mut App) {
         draw_counters_card(app, &mut grid, &t);
     }
     let idx = app.tab.index();
-    app.content_height[idx] = c.y;
+    app.content_height[idx] = c.y - app.content_top();
 }
 
 fn draw_fps_dial(app: &mut App, c: &mut Cursor, t: &crate::data::Telemetry) {
@@ -593,14 +602,14 @@ fn draw_chart(app: &mut App) {
                 ("Chưa có dữ liệu", "Đồ thị sẽ xuất hiện khi telemetry đang chạy và có file dữ liệu trong LTW/telemetry.")
             };
             empty_state(app, &mut c, title, body, !app.has_access && !app.demo);
-            app.content_height[app.tab.index()] = c.y;
+            app.content_height[app.tab.index()] = c.y - app.content_top();
             return;
         }
         Some(t) => {
             let frames = &t.recent_frames;
             if frames.is_empty() {
                 empty_state(app, &mut c, "Chưa có mẫu khung", "Telemetry chưa ghi lại đủ dữ liệu khung hình.", false);
-                app.content_height[app.tab.index()] = c.y;
+                app.content_height[app.tab.index()] = c.y - app.content_top();
                 return;
             }
             let plot_h = app.dpf(240.0);
@@ -675,7 +684,7 @@ fn draw_chart(app: &mut App) {
             }
         }
     }
-    app.content_height[app.tab.index()] = c.y;
+    app.content_height[app.tab.index()] = c.y - app.content_top();
 }
 
 fn bottleneck_info(kind: &str) -> (&'static str, &'static str, Color) {
@@ -699,7 +708,7 @@ fn draw_bottleneck(app: &mut App) {
                 ("Chưa có dữ liệu", "Phân tích nút nghẽn cần file telemetry từ phiên chơi game.")
             };
             empty_state(app, &mut c, title, body, !app.has_access && !app.demo);
-            app.content_height[app.tab.index()] = c.y;
+            app.content_height[app.tab.index()] = c.y - app.content_top();
             return;
         }
         Some(t) => t.clone(),
@@ -736,6 +745,30 @@ fn draw_bottleneck(app: &mut App) {
         y += app.text.line_height(desc_px, false) + app.dpf(3.0);
     }
     c.y += card_h as f32;
+    c.next_card_y();
+
+    section_title(app, &mut c, "Khung đơ (stall) theo mức độ");
+    let stall_card_h = app.dp(158);
+    let stall_card = Rect::new(c.x as i32, c.y as i32, c.w as i32, stall_card_h);
+    draw_card(app, stall_card, BG1);
+    let mut y = c.y + pad;
+    let stall_label_px = app.dpf(12.5);
+    let stall_row_h = app.dpf(27.0);
+    let stall_rows: [(&str, u32, Color); 4] = [
+        ("≥ 100 ms", t.stalls.ge100, WARN),
+        ("≥ 250 ms", t.stalls.ge250, WARN),
+        ("≥ 500 ms", t.stalls.ge500, ERR),
+        ("≥ 1 giây", t.stalls.ge1000, ERR),
+    ];
+    for (label, count, color) in &stall_rows {
+        draw_label(app, c.x + pad, y, label, stall_label_px, false, TEXT_DIM);
+        let text = format!("{} lần", count);
+        let tw = app.text.measure(&text, stall_label_px, true);
+        let ccol = if *count > 0 { *color } else { TEXT_FAINT };
+        draw_label(app, c.x + c.w - pad - tw, y, &text, stall_label_px, true, ccol);
+        y += stall_row_h;
+    }
+    c.y += stall_card_h as f32;
     c.next_card_y();
 
     section_title(app, &mut c, "Chi tiết bộ đếm");
@@ -782,7 +815,7 @@ fn draw_bottleneck(app: &mut App) {
     }
     c.y += app.dp(238) as f32;
     c.next_card_y();
-    app.content_height[app.tab.index()] = c.y;
+    app.content_height[app.tab.index()] = c.y - app.content_top();
 }
 
 fn draw_switch(app: &mut App, x: i32, y: i32, on: bool) -> i32 {
@@ -889,7 +922,7 @@ fn draw_config(app: &mut App) {
     }
     c.y += info_h as f32;
     c.next_card_y();
-    app.content_height[app.tab.index()] = c.y;
+    app.content_height[app.tab.index()] = c.y - app.content_top();
 }
 
 fn draw_log(app: &mut App) {
@@ -965,5 +998,5 @@ fn draw_log(app: &mut App) {
         c.y += list_h as f32;
     }
     c.next_card_y();
-    app.content_height[app.tab.index()] = c.y;
+    app.content_height[app.tab.index()] = c.y - app.content_top();
 }

@@ -35,6 +35,12 @@ int ltwperf_convert_ubyte(const uint8_t* in, uint32_t unpack_row_length, uint32_
 #define LTWPERF_BOTTLENECK_CPU_BOUND 4
 #define LTWPERF_BOTTLENECK_MIXED 5
 
+#define LTWPERF_STALL_NONE 0
+#define LTWPERF_STALL_GE_100MS 1
+#define LTWPERF_STALL_GE_250MS 2
+#define LTWPERF_STALL_GE_500MS 3
+#define LTWPERF_STALL_GE_1S 4
+
 typedef struct {
     double avg_fps;
     double fps_p1;
@@ -50,6 +56,7 @@ typedef struct {
 int ltwperf_frame_stats(const uint32_t* frames, uint32_t n, ltwperf_frame_stats_t* out);
 int ltwperf_bottleneck(uint64_t shader_compiles, uint64_t shader_compile_us,
                        uint64_t upload_bytes, uint64_t gpu_us_total, uint64_t wall_ms);
+int ltwperf_stall_bucket(uint64_t frame_us);
 
 #ifdef __cplusplus
 }

@@ -21,6 +21,14 @@ pub struct Counters {
     pub gpu_us_total: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stalls {
+    pub ge100: u32,
+    pub ge250: u32,
+    pub ge500: u32,
+    pub ge1000: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Telemetry {
     pub version: u64,
@@ -37,6 +45,7 @@ pub struct Telemetry {
     pub max_us: u64,
     pub bottleneck: String,
     pub counters: Counters,
+    pub stalls: Stalls,
     pub self_overhead_ns_per_frame: f64,
     pub recent_frames: Vec<u32>,
 }
@@ -58,6 +67,7 @@ impl Default for Telemetry {
             max_us: 0,
             bottleneck: "unknown".to_string(),
             counters: Counters::default(),
+            stalls: Stalls::default(),
             self_overhead_ns_per_frame: 0.0,
             recent_frames: Vec::new(),
         }
@@ -148,6 +158,15 @@ pub fn parse_telemetry(json: &str) -> Option<Telemetry> {
             ring_waits: g("ring_waits"),
             ring_fallbacks: g("ring_fallbacks"),
             gpu_us_total: g("gpu_us_total"),
+        };
+    }
+    if let Some(s) = v.get("stalls") {
+        let g = |k: &str| s.get(k).and_then(Value::as_u64).unwrap_or(0) as u32;
+        t.stalls = Stalls {
+            ge100: g("ge100"),
+            ge250: g("ge250"),
+            ge500: g("ge500"),
+            ge1000: g("ge1000"),
         };
     }
     if let Some(arr) = v.get("recent_frames").and_then(Value::as_array) {

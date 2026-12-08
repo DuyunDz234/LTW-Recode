@@ -8,6 +8,8 @@ import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
+import android.view.WindowInsets;
 
 import java.nio.ByteBuffer;
 
@@ -35,6 +37,13 @@ public class RustUiView extends SurfaceView implements SurfaceHolder.Callback {
         super(context);
         this.host = host;
         getHolder().addCallback(this);
+        setOnApplyWindowInsetsListener(new OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                nativeSetInsets(insets.getSystemWindowInsetTop(), insets.getSystemWindowInsetBottom());
+                return insets;
+            }
+        });
         nativeInit(this);
     }
 
@@ -147,6 +156,8 @@ public class RustUiView extends SurfaceView implements SurfaceHolder.Callback {
     private static native boolean nativeInit(Object view);
 
     private static native void nativeSurfaceChanged(int w, int h, float density);
+
+    private static native void nativeSetInsets(int top, int bottom);
 
     private static native boolean nativeRender(ByteBuffer buffer);
 

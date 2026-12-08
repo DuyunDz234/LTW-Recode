@@ -25,6 +25,8 @@ EGLBoolean (*host_eglSwapInterval) (EGLDisplay dpy, EGLint interval);
 #define LTW_SWAP_INTERVAL_UNRESOLVED (-2)
 static int ltw_forced_swap_interval = LTW_SWAP_INTERVAL_UNRESOLVED;
 
+static void ltw_gpu_timing_hook(void);
+
 static int ltw_resolve_swap_interval(void) {
     ltw_conf_load();
     return ltw_conf_swap_interval();
@@ -62,15 +64,71 @@ static void ltw_telemetry_frame_hook(void) {
     uint64_t now_ns = (uint64_t) now.tv_sec * 1000000000ULL + (uint64_t) now.tv_nsec;
     if(last_swap_ns != 0) {
         uint64_t dt_ns = now_ns - last_swap_ns;
-        if(dt_ns > 0 && dt_ns < 1000000000ULL) {
-            ltw_telemetry_record_frame((uint32_t) (dt_ns / 1000));
+        if(dt_ns > 0) {
+            uint32_t frame_us = dt_ns > 0xFFFFFFFFULL ? 0xFFFFFFFFULL : (uint32_t) (dt_ns / 1000);
+            ltw_telemetry_record_frame(frame_us);
         }
     }
     last_swap_ns = now_ns;
+    ltw_gpu_timing_hook();
     clock_gettime(CLOCK_MONOTONIC, &t1);
     uint64_t overhead = (uint64_t)(t1.tv_sec - t0.tv_sec) * 1000000000ULL +
                         (uint64_t)(t1.tv_nsec - t0.tv_nsec);
     ltw_telemetry_add_self_overhead((uint32_t) (overhead > 0xFFFFFFFFULL ? 0xFFFFFFFFULL : overhead));
+}
+
+#define LTW_GPU_QUERY_SLOTS 3
+static GLuint gpu_query_ring[LTW_GPU_QUERY_SLOTS];
+static int gpu_query_head;
+static int gpu_query_frames;
+static bool gpu_query_active;
+static bool gpu_query_ready;
+static bool gpu_timing_broken;
+static void* gpu_query_context;
+
+static void ltw_gpu_timing_hook(void) {
+    context_t *ctx = current_context;
+    if(ctx == NULL || !ctx->timer_query || gpu_timing_broken) return;
+    if(es3_functions.glGenQueries == NULL || es3_functions.glBeginQuery == NULL ||
+       es3_functions.glEndQuery == NULL || es3_functions.glGetQueryObjectuiv == NULL) return;
+    if(gpu_query_ready && gpu_query_context != (void*) ctx) return;
+    if(!gpu_query_ready) {
+        es3_functions.glGenQueries(LTW_GPU_QUERY_SLOTS, gpu_query_ring);
+        if(es3_functions.glGetError() != GL_NO_ERROR) {
+            gpu_timing_broken = true;
+            return;
+        }
+        gpu_query_ready = true;
+        gpu_query_context = (void*) ctx;
+    }
+    if(gpu_query_active) {
+        es3_functions.glEndQuery(GL_TIME_ELAPSED);
+        gpu_query_active = false;
+    }
+    if(gpu_query_frames >= LTW_GPU_QUERY_SLOTS) {
+        int old = (gpu_query_head + 1) % LTW_GPU_QUERY_SLOTS;
+        GLuint available = 0;
+        es3_functions.glGetQueryObjectuiv(gpu_query_ring[old], GL_QUERY_RESULT_AVAILABLE, &available);
+        if(es3_functions.glGetError() != GL_NO_ERROR) {
+            gpu_timing_broken = true;
+            return;
+        }
+        if(available) {
+            GLuint result_ns = 0;
+            es3_functions.glGetQueryObjectuiv(gpu_query_ring[old], GL_QUERY_RESULT, &result_ns);
+            es3_functions.glGetError();
+            ltw_stats_add_gpu_us((uint64_t) result_ns / 1000u);
+        }
+    }
+    es3_functions.glBeginQuery(GL_TIME_ELAPSED, gpu_query_ring[gpu_query_head]);
+    if(es3_functions.glGetError() != GL_NO_ERROR) {
+        gpu_timing_broken = true;
+        gpu_query_active = false;
+        return;
+    }
+    gpu_query_active = true;
+    gpu_query_head = (gpu_query_head + 1) % LTW_GPU_QUERY_SLOTS;
+    gpu_query_frames++;
 }
 
 EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {

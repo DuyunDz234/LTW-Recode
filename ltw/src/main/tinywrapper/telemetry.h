@@ -20,7 +20,8 @@ enum {
     LTW_EVENT_SHADER_COMPILE_SLOW = 1,
     LTW_EVENT_GL_ERROR = 2,
     LTW_EVENT_RING_FALLBACK = 3,
-    LTW_EVENT_RING_WAIT = 4
+    LTW_EVENT_RING_WAIT = 4,
+    LTW_EVENT_FRAME_STALL = 5
 };
 
 typedef struct {
@@ -66,6 +67,10 @@ typedef struct {
     telemetry_event_t events[LTW_TELEMETRY_MAX_EVENTS];
     uint32_t ev_head;
     uint32_t ev_count;
+    uint32_t stall_100;
+    uint32_t stall_250;
+    uint32_t stall_500;
+    uint32_t stall_1000;
 } ltw_telemetry_t;
 
 INTERNAL ltw_telemetry_t* ltw_telemetry(void);

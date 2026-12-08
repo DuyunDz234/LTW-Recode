@@ -14,6 +14,13 @@ pub const LTWPERF_BOTTLENECK_GPU_BOUND: i32 = 3;
 pub const LTWPERF_BOTTLENECK_CPU_BOUND: i32 = 4;
 pub const LTWPERF_BOTTLENECK_MIXED: i32 = 5;
 
+/// Stall severity buckets for a single frame duration in microseconds.
+pub const LTWPERF_STALL_NONE: i32 = 0;
+pub const LTWPERF_STALL_GE_100MS: i32 = 1;
+pub const LTWPERF_STALL_GE_250MS: i32 = 2;
+pub const LTWPERF_STALL_GE_500MS: i32 = 3;
+pub const LTWPERF_STALL_GE_1S: i32 = 4;
+
 const SHADER_CACHE_MAX_ENTRIES: usize = 4096;
 
 struct ShaderCache {
@@ -179,6 +186,22 @@ pub extern "C" fn ltwperf_bottleneck(
         return LTWPERF_BOTTLENECK_MIXED;
     }
     LTWPERF_BOTTLENECK_UNKNOWN
+}
+
+/// Maps a frame duration to its stall severity bucket.
+#[no_mangle]
+pub extern "C" fn ltwperf_stall_bucket(frame_us: u64) -> i32 {
+    if frame_us >= 1_000_000 {
+        LTWPERF_STALL_GE_1S
+    } else if frame_us >= 500_000 {
+        LTWPERF_STALL_GE_500MS
+    } else if frame_us >= 250_000 {
+        LTWPERF_STALL_GE_250MS
+    } else if frame_us >= 100_000 {
+        LTWPERF_STALL_GE_100MS
+    } else {
+        LTWPERF_STALL_NONE
+    }
 }
 
 #[repr(C)]
@@ -407,6 +430,20 @@ mod tests {
         let frames = [1u32; 4];
         assert_eq!(ltwperf_frame_stats(frames.as_ptr(), 0, &mut out), 0);
         assert_eq!(ltwperf_frame_stats(frames.as_ptr(), 4, std::ptr::null_mut()), 0);
+    }
+
+    #[test]
+    fn stall_buckets() {
+        assert_eq!(ltwperf_stall_bucket(0), LTWPERF_STALL_NONE);
+        assert_eq!(ltwperf_stall_bucket(99_999), LTWPERF_STALL_NONE);
+        assert_eq!(ltwperf_stall_bucket(100_000), LTWPERF_STALL_GE_100MS);
+        assert_eq!(ltwperf_stall_bucket(249_999), LTWPERF_STALL_GE_100MS);
+        assert_eq!(ltwperf_stall_bucket(250_000), LTWPERF_STALL_GE_250MS);
+        assert_eq!(ltwperf_stall_bucket(499_999), LTWPERF_STALL_GE_250MS);
+        assert_eq!(ltwperf_stall_bucket(500_000), LTWPERF_STALL_GE_500MS);
+        assert_eq!(ltwperf_stall_bucket(999_999), LTWPERF_STALL_GE_500MS);
+        assert_eq!(ltwperf_stall_bucket(1_000_000), LTWPERF_STALL_GE_1S);
+        assert_eq!(ltwperf_stall_bucket(5_000_000), LTWPERF_STALL_GE_1S);
     }
 
     #[test]

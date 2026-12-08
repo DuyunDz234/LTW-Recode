@@ -60,6 +60,23 @@ static void test_frame_clamped_to_one_second(void) {
     ltw_telemetry_snapshot(&s);
     CHECK(s.max_us == 1000000, "clamp: frame time capped at 1s");
     CHECK(s.frames == 1, "clamp: frame counted");
+    CHECK(ltw_telemetry()->stall_1000 == 1, "stall: 1s bucket counted");
+    CHECK(ltw_telemetry()->stall_500 == 1, "stall: 500ms bucket counts 1s frame too");
+    CHECK(ltw_telemetry()->stall_100 == 1, "stall: 100ms bucket counts 1s frame too");
+    CHECK(ltw_telemetry()->ev_count == 1, "stall: event recorded");
+    uint32_t last = (ltw_telemetry()->ev_head + LTW_TELEMETRY_MAX_EVENTS - 1) %
+                    LTW_TELEMETRY_MAX_EVENTS;
+    CHECK(ltw_telemetry()->events[last].type == LTW_EVENT_FRAME_STALL,
+          "stall: event type is frame stall");
+    CHECK(ltw_telemetry()->events[last].value == 1000000,
+          "stall: event value is clamped frame time");
+
+    ltw_telemetry_reset();
+    ltw_telemetry_record_frame(300000);
+    CHECK(ltw_telemetry()->stall_100 == 1, "stall: 100ms bucket");
+    CHECK(ltw_telemetry()->stall_250 == 1, "stall: 250ms bucket");
+    CHECK(ltw_telemetry()->stall_500 == 0, "stall: 300ms not in 500ms bucket");
+    CHECK(ltw_telemetry()->stall_1000 == 0, "stall: 300ms not in 1s bucket");
 }
 
 static void test_event_ring_wrap(void) {

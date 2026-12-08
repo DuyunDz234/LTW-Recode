@@ -32,6 +32,19 @@ void ltw_telemetry_record_frame(uint32_t frame_us) {
     t->head = (t->head + 1) % LTW_TELEMETRY_RING_FRAMES;
     if(t->count < LTW_TELEMETRY_RING_FRAMES) t->count++;
     t->frames_recorded++;
+    if(frame_us >= 100000) {
+        t->stall_100++;
+        if(frame_us >= 250000) {
+            t->stall_250++;
+            if(frame_us >= 500000) {
+                t->stall_500++;
+                if(frame_us >= 1000000) t->stall_1000++;
+            }
+        }
+    }
+    if(frame_us >= 100000) {
+        ltw_telemetry_add_event(LTW_EVENT_FRAME_STALL, frame_us);
+    }
 }
 
 static uint64_t telemetry_now_us(void) {
@@ -148,6 +161,8 @@ size_t ltw_telemetry_build_json(const ltw_telemetry_t *t, const telemetry_counte
              (unsigned long long) counters->ring_waits,
              (unsigned long long) counters->ring_fallbacks,
              (unsigned long long) counters->gpu_us_total);
+    json_app(&w, ",\"stalls\":{\"ge100\":%u,\"ge250\":%u,\"ge500\":%u,\"ge1000\":%u}",
+             t->stall_100, t->stall_250, t->stall_500, t->stall_1000);
     json_app(&w, ",\"self_overhead_ns_per_frame\":%.1f,\"events\":[",
              summary->self_overhead_ns_per_frame);
     uint32_t ev_total = t->ev_count;

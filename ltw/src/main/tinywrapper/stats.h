@@ -26,6 +26,7 @@ INTERNAL void ltw_stats_count_drawbuffers_saved(void);
 INTERNAL bool ltw_glerror_watch(void);
 INTERNAL void ltw_stats_gl_error(GLenum err);
 INTERNAL void ltw_stats_count_shader_compile(int64_t ns);
+INTERNAL void ltw_stats_add_gpu_us(uint64_t us);
 INTERNAL void ltw_stats_fill_counters(telemetry_counters_t *out);
 
 #endif //LTW_STATS_H

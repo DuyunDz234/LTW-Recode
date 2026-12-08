@@ -118,6 +118,16 @@ pub extern "system" fn Java_git_artdeell_ltw_rendererplugin_RustUiView_nativeIsD
 }
 
 #[no_mangle]
+pub extern "system" fn Java_git_artdeell_ltw_rendererplugin_RustUiView_nativeSetInsets(
+    _env: JNIEnv,
+    _class: JClass,
+    top: jint,
+    bottom: jint,
+) {
+    with_app(|app| app.set_insets(top, bottom));
+}
+
+#[no_mangle]
 pub extern "system" fn Java_git_artdeell_ltw_rendererplugin_RustUiView_nativeOnResume(
     _env: JNIEnv,
     _class: JClass,

@@ -54,6 +54,9 @@ pub struct App {
     pub w: i32,
     pub h: i32,
     pub scale: f32,
+    pub density: f32,
+    pub inset_top: i32,
+    pub inset_bottom: i32,
     pub tab: Tab,
     pub scroll: [f32; TAB_COUNT],
     pub content_height: [f32; TAB_COUNT],
@@ -99,6 +102,9 @@ impl App {
             w: 0,
             h: 0,
             scale: 1.0,
+            density: 1.0,
+            inset_top: 0,
+            inset_bottom: 0,
             tab: Tab::Overview,
             scroll: [0.0; TAB_COUNT],
             content_height: [0.0; TAB_COUNT],
@@ -124,12 +130,32 @@ impl App {
         let changed = self.w != w || self.h != h;
         self.w = w;
         self.h = h;
-        self.scale = (w as f32 / 360.0).max(density).clamp(1.5, 4.0);
+        self.density = density;
+        self.recalculate_scale();
         if changed {
             self.surface.resize(w.max(1), h.max(1));
             self.hit_regions.clear();
         }
         self.dirty = true;
+    }
+
+    pub fn set_insets(&mut self, top: i32, bottom: i32) {
+        let changed = self.inset_top != top || self.inset_bottom != bottom;
+        self.inset_top = top.max(0);
+        self.inset_bottom = bottom.max(0);
+        self.recalculate_scale();
+        if changed {
+            self.hit_regions.clear();
+            self.dirty = true;
+        }
+    }
+
+    fn recalculate_scale(&mut self) {
+        let usable_h = (self.h - self.inset_top - self.inset_bottom).max(1) as f32;
+        let by_width = self.w as f32 / 360.0;
+        let by_height = usable_h / 640.0;
+        let floor = self.density.min(3.0);
+        self.scale = by_width.min(by_height).max(floor).clamp(1.5, 4.0);
     }
 
     pub fn on_resume(&mut self) {
@@ -161,7 +187,8 @@ impl App {
                         let idx = self.tab.index();
                         self.scroll[idx] = (self.scroll[idx] - dy).max(0.0);
                         let view_h =
-                            (self.h - self.dp(screens::HEADER_H) - self.dp(screens::NAV_H)) as f32;
+                            (self.h - self.inset_top - self.inset_bottom - self.dp(screens::HEADER_H)
+                                - self.dp(screens::NAV_H)) as f32;
                         let max = (self.content_height[idx] - view_h).max(0.0);
                         if self.scroll[idx] > max {
                             self.scroll[idx] = max;
@@ -279,6 +306,10 @@ impl App {
     pub fn dpf(&self, v: impl ToF32) -> f32 {
         v.to_f32() * self.scale
     }
+
+    pub fn content_top(&self) -> f32 {
+        (self.inset_top + self.dp(screens::HEADER_H)) as f32
+    }
 }
 
 #[cfg(test)]
@@ -303,6 +334,28 @@ mod tests {
         app.touch(1, 540.0, (nav_y0 + 10) as f32);
         assert_ne!(app.tab, before);
         assert_eq!(app.tab, Tab::Bottleneck);
+    }
+
+    #[test]
+    fn insets_shift_layout_and_hits() {
+        let mut app = App::new();
+        app.surface_changed(1080, 2340, 2.75);
+        app.demo = true;
+        app.reload_data();
+        app.set_insets(72, 48);
+        assert_eq!(app.inset_top, 72);
+        assert_eq!(app.inset_bottom, 48);
+        app.render();
+        assert!(!app.hit_regions.is_empty(), "hit regions registered");
+        for (rect, _) in &app.hit_regions {
+            assert!(rect.y >= app.inset_top, "hit above top inset");
+            assert!(rect.y + rect.h <= 2340 - app.inset_bottom, "hit below bottom inset");
+        }
+        let nav_y0 = 2340 - app.inset_bottom - app.dp(screens::NAV_H);
+        let before = app.tab;
+        app.touch(0, 540.0, (nav_y0 + 10) as f32);
+        app.touch(1, 540.0, (nav_y0 + 10) as f32);
+        assert_ne!(app.tab, before);
     }
 
     #[test]

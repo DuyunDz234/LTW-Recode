@@ -184,3 +184,11 @@ int ltwperf_bottleneck(uint64_t shader_compiles, uint64_t shader_compile_us,
     }
     return LTWPERF_BOTTLENECK_UNKNOWN;
 }
+
+int ltwperf_stall_bucket(uint64_t frame_us) {
+    if(frame_us >= 1000000) return LTWPERF_STALL_GE_1S;
+    if(frame_us >= 500000) return LTWPERF_STALL_GE_500MS;
+    if(frame_us >= 250000) return LTWPERF_STALL_GE_250MS;
+    if(frame_us >= 100000) return LTWPERF_STALL_GE_100MS;
+    return LTWPERF_STALL_NONE;
+}
