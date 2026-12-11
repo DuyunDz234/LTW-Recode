@@ -2,9 +2,6 @@
  * Created by: artDev
  * Copyright (c) 2025 artDev, SerpentSpirale, CADIndie.
  * For use under LGPL-3.0
- *
- * C ABI of the ltwperf kernels. Two implementations exist and are selected at
- * build time: rust/ltwperf (Rust, preferred) and ltwperf_fallback.c (C).
  */
 
 #ifndef LTWPERF_H
@@ -57,6 +54,24 @@ int ltwperf_frame_stats(const uint32_t* frames, uint32_t n, ltwperf_frame_stats_
 int ltwperf_bottleneck(uint64_t shader_compiles, uint64_t shader_compile_us,
                        uint64_t upload_bytes, uint64_t gpu_us_total, uint64_t wall_ms);
 int ltwperf_stall_bucket(uint64_t frame_us);
+
+/* DrawArraysIndirectCommand layout used by glMultiDrawArraysIndirectEXT. */
+typedef struct {
+    uint32_t count;
+    uint32_t instanceCount;
+    uint32_t first;
+    uint32_t reservedMustBeZero;
+} ltwperf_arrays_command_t;
+
+/*
+ * Builds DrawArraysIndirect commands from the (first, count) lists of a
+ * glMultiDrawArrays batch. Zero/negative counts are skipped, matching the
+ * draw loop semantics. Returns the number of commands written (>= 0), or
+ * -1 when the batch must fall back to the per-draw loop (negative first,
+ * null input, or insufficient output capacity).
+ */
+int32_t ltwperf_mdi_arrays_build(const int32_t* first, const int32_t* count, uint32_t drawcount,
+                                 ltwperf_arrays_command_t* out, uint32_t out_capacity);
 
 #ifdef __cplusplus
 }

@@ -8,5 +8,6 @@
 #define GL4ES_WRAPPER_BASEVERTEX_H
 
 GLint type_bytes(GLenum type);
+GLsizei ltw_submit_arrays_indirect(GLenum mode, const GLint *first, const GLsizei *count, GLsizei drawcount);
 
 #endif //GL4ES_WRAPPER_BASEVERTEX_H
