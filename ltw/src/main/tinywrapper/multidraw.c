@@ -24,8 +24,18 @@ static size_t index_ring_capacity(void) {
 }
 void glMultiDrawArrays( GLenum mode, GLint *first, GLsizei *count, GLsizei primcount )
 {
-    // We'd need to merge each buffer attached to the VBO to properly achieve this. Nuh-uh. Aint no way im doin allat
     if(!current_context) return;
+    /*
+     * Fast path: submit the whole batch as one glMultiDrawArraysIndirectEXT
+     * command list through the shared draw-indirect stream ring (needs the
+     * EXT + the basevertex renderer). Falls back to the per-draw loop when
+     * unavailable; rollback switch LTW_NO_MULTIDRAW_INDIRECT_ARRAYS.
+     */
+    GLsizei submitted = ltw_submit_arrays_indirect(mode, first, count, primcount);
+    if(submitted >= 0) {
+        ltw_stats_count_draw(submitted);
+        return;
+    }
     GLsizei issued = 0;
     for (int i = 0; i < primcount; i++) {
         if (count[i] > 0) {

@@ -11,7 +11,7 @@ static int failures = 0;
     do {                                                                       \
         if(!(cond)) {                                                          \
             printf("FAIL: %s (line %d)\n", msg, __LINE__);                     \
-            failures++;                                                        \
+            failures++;                                                       \
         }                                                                      \
     } while(0)
 
@@ -143,11 +143,39 @@ static void test_bottleneck(void) {
           "ltwperf: no data unknown");
 }
 
+static void test_mdi_arrays_build(void) {
+    const int32_t first[5] = {0, 6, 12, 18, 24};
+    const int32_t count[5] = {4, 6, 0, 8, 2};
+    ltwperf_arrays_command_t commands[5];
+    memset(commands, 0xAA, sizeof(commands));
+    int32_t built = ltwperf_mdi_arrays_build(first, count, 5, commands, 5);
+    CHECK(built == 4, "ltwperf: mdi arrays skips zero-count draws");
+    if(built == 4) {
+        CHECK(commands[0].first == 0 && commands[0].count == 4, "ltwperf: mdi arrays first command");
+        CHECK(commands[1].first == 6 && commands[1].count == 6, "ltwperf: mdi arrays second command");
+        CHECK(commands[2].first == 18 && commands[2].count == 8, "ltwperf: mdi arrays third command");
+        CHECK(commands[3].first == 24 && commands[3].count == 2, "ltwperf: mdi arrays fourth command");
+        for(int i = 0; i < 4; i++) {
+            CHECK(commands[i].instanceCount == 1, "ltwperf: mdi arrays instanceCount is 1");
+            CHECK(commands[i].reservedMustBeZero == 0, "ltwperf: mdi arrays reserved word is 0");
+        }
+    }
+    CHECK(ltwperf_mdi_arrays_build(first, count, 0, commands, 5) == 0, "ltwperf: mdi arrays empty batch");
+    const int32_t zeros[2] = {0, 0};
+    CHECK(ltwperf_mdi_arrays_build(zeros, zeros, 2, commands, 2) == 0, "ltwperf: mdi arrays all-zero counts");
+    CHECK(ltwperf_mdi_arrays_build(NULL, NULL, 2, commands, 2) == -1, "ltwperf: mdi arrays null input falls back");
+    const int32_t negative[2] = {0, -1};
+    const int32_t ones[2] = {1, 1};
+    CHECK(ltwperf_mdi_arrays_build(negative, ones, 2, commands, 2) == -1, "ltwperf: mdi arrays negative first falls back");
+    CHECK(ltwperf_mdi_arrays_build(ones, ones, 2, commands, 1) == -1, "ltwperf: mdi arrays small capacity falls back");
+}
+
 int main(void) {
     test_fnv1a_vectors();
     test_shader_cache();
     test_frame_stats();
     test_bottleneck();
+    test_mdi_arrays_build();
     test_convert_identity();
     test_convert_swizzle();
     test_convert_rgb();

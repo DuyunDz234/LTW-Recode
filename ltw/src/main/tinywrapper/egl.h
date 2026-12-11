@@ -25,6 +25,7 @@ typedef struct {
     bool ready;
     GLuint indirectRenderBuffer;
     stream_ring_t ring;
+    bool ring_bound;
 } basevertex_renderer_t;
 
 typedef struct {
